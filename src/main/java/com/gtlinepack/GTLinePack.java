@@ -10,7 +10,12 @@ import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartingEvent;
 
-@Mod(modid = GTLinePack.MODID, version = Tags.VERSION, name = "GTLinePack", acceptedMinecraftVersions = "[1.7.10]")
+@Mod(
+    modid = GTLinePack.MODID,
+    version = Tags.VERSION,
+    name = "GTLinePack",
+    dependencies = "required-after:gregtech;",
+    acceptedMinecraftVersions = "[1.7.10]")
 public class GTLinePack {
 
     public static final String MODID = "gtlinepack";

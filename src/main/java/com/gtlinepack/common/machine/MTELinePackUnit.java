@@ -1,0 +1,185 @@
+package com.gtlinepack.common.machine;
+
+import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlock;
+import static com.gtnewhorizon.structurelib.structure.StructureUtility.transpose;
+import static gregtech.api.util.GTStructureUtility.buildHatchAdder;
+
+import java.util.Collections;
+import java.util.List;
+import java.util.function.ToLongFunction;
+
+import net.minecraft.item.ItemStack;
+import net.minecraftforge.common.util.ForgeDirection;
+
+import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
+import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
+import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
+import com.gtnewhorizon.structurelib.structure.StructureDefinition;
+
+import gregtech.api.GregTechAPI;
+import gregtech.api.enums.Textures;
+import gregtech.api.interfaces.IHatchElement;
+import gregtech.api.interfaces.ITexture;
+import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
+import gregtech.api.interfaces.tileentity.ICasingTextureProvider;
+import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.metatileentity.implementations.MTEEnhancedMultiBlockBase;
+import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
+import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
+import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
+import gregtech.api.recipe.RecipeMap;
+import gregtech.api.util.CheckRecipeResult;
+import gregtech.api.util.CheckRecipeResultRegistry;
+import gregtech.api.util.GTUtility;
+import gregtech.api.util.IGTHatchAdder;
+import gregtech.api.util.MultiblockTooltipBuilder;
+
+/**
+ * GTLinePack 核心多方块：产线装箱机（M3b 骨架）。
+ * <p>
+ * 当前阶段只做：可放置、可成型、有基础仓（能源/输入/输出），没有配方与生产逻辑。
+ * 后续 M3c/M3d 再加入模块仓、机器识别与调度器。
+ */
+public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
+    implements ISurvivalConstructable, ICasingTextureProvider {
+
+    /** 机器 ID：取高位段，避开 GT 本体与常见 addon 占用段（上限 32766）。 */
+    public static final int CONTROLLER_ID = 32700;
+    /** 供注册与 /give 使用的原型实例。 */
+    public static MTELinePackUnit PROTOTYPE;
+
+    private static final String STRUCTURE_PIECE_MAIN = "main";
+    private static final int CASING_META = 0;
+    private static final int HINT_CASING = 1;
+
+    private static final String[][] SHAPE = new String[][] {
+        { "CCC", "CCC", "CCC" },
+        { "C~C", "C-C", "CCC" },
+        { "CCC", "CCC", "CCC" } };
+
+    private static final IStructureDefinition<MTELinePackUnit> STRUCTURE_DEFINITION = StructureDefinition
+        .<MTELinePackUnit>builder()
+        .addShape(STRUCTURE_PIECE_MAIN, transpose(SHAPE))
+        .addElement(
+            'C',
+            buildHatchAdder(MTELinePackUnit.class)
+                .atLeast(LinePackHatchElement.Energy, LinePackHatchElement.InputBus, LinePackHatchElement.OutputBus)
+                .casingIndex(HINT_CASING)
+                .hint(HINT_CASING)
+                .buildAndChain(ofBlock(GregTechAPI.sBlockCasings2, CASING_META)))
+        .build();
+
+    public MTELinePackUnit(int aID, String aName, String aNameRegional) {
+        super(aID, aName, aNameRegional);
+    }
+
+    public MTELinePackUnit(String aName) {
+        super(aName);
+    }
+
+    @Override
+    public IMetaTileEntity newMetaEntity(IGregTechTileEntity aTileEntity) {
+        return new MTELinePackUnit(mName);
+    }
+
+    @Override
+    public IStructureDefinition<MTELinePackUnit> getStructureDefinition() {
+        return STRUCTURE_DEFINITION;
+    }
+
+    @Override
+    public void construct(ItemStack stackSize, boolean hintsOnly) {
+        buildPiece(STRUCTURE_PIECE_MAIN, stackSize, hintsOnly, 1, 1, 0);
+    }
+
+    @Override
+    public int survivalConstruct(ItemStack stackSize, int elementBudget, ISurvivalBuildEnvironment env) {
+        if (mMachine) return -1;
+        return survivalBuildPiece(STRUCTURE_PIECE_MAIN, stackSize, 1, 1, 0, elementBudget, env, false, true);
+    }
+
+    @Override
+    public boolean checkMachine(IGregTechTileEntity aBaseMetaTileEntity, ItemStack aStack) {
+        if (!checkPiece(STRUCTURE_PIECE_MAIN, 1, 1, 0)) return false;
+        return !mEnergyHatches.isEmpty();
+    }
+
+    /** M3b 还没有配方：直接返回空，等调度器接入后替换。 */
+    @Override
+    public RecipeMap<?> getRecipeMap() {
+        return null;
+    }
+
+    @Override
+    public CheckRecipeResult checkProcessing() {
+        return CheckRecipeResultRegistry.NO_RECIPE;
+    }
+
+    @Override
+    public boolean getDefaultHasMaintenanceChecks() {
+        return false;
+    }
+
+    @Override
+    protected MultiblockTooltipBuilder createTooltip() {
+        final MultiblockTooltipBuilder tt = new MultiblockTooltipBuilder();
+        tt.addMachineType("Line Packager, GTLinePack")
+            .addInfo("把一条产线打包进一个多方块结构。")
+            .addInfo("当前为骨架版本：可以放置、成型、开界面。")
+            .beginStructureBlock(3, 3, 3, false)
+            .addController("Front center")
+            .addCasingInfoMin("Solid Steel Machine Casing", 24, false)
+            .addEnergyHatch("Any casing", 1)
+            .addInputBus("Any casing", 1)
+            .addOutputBus("Any casing", 1)
+            .toolTipFinisher();
+        return tt;
+    }
+
+    @Override
+    public ITexture[] getTexture(IGregTechTileEntity aBaseMetaTileEntity, ForgeDirection side, ForgeDirection aFacing,
+        int colorIndex, boolean aActive, int redstoneLevel) {
+        return new ITexture[] { getCasingTexture() };
+    }
+
+    @Override
+    public ITexture getCasingTexture() {
+        return Textures.BlockIcons.getCasingTextureForId(GTUtility.getCasingTextureIndex(GregTechAPI.sBlockCasings2, CASING_META));
+    }
+
+    private enum LinePackHatchElement implements IHatchElement<MTELinePackUnit> {
+
+        Energy(MTEHatchEnergy.class, (m, te, casing) -> m.addEnergyInputToMachineList(te, casing),
+            m -> m.mEnergyHatches.size()),
+        InputBus(MTEHatchInputBus.class, (m, te, casing) -> m.addInputBusToMachineList(te, casing),
+            m -> m.mInputBusses.size()),
+        OutputBus(MTEHatchOutputBus.class, (m, te, casing) -> m.addOutputBusToMachineList(te, casing),
+            m -> m.mOutputBusses.size());
+
+        private final Class<? extends IMetaTileEntity> mteClass;
+        private final IGTHatchAdder<MTELinePackUnit> adder;
+        private final ToLongFunction<MTELinePackUnit> counter;
+
+        LinePackHatchElement(Class<? extends IMetaTileEntity> mteClass, IGTHatchAdder<MTELinePackUnit> adder,
+            ToLongFunction<MTELinePackUnit> counter) {
+            this.mteClass = mteClass;
+            this.adder = adder;
+            this.counter = counter;
+        }
+
+        @Override
+        public List<? extends Class<? extends IMetaTileEntity>> mteClasses() {
+            return Collections.singletonList(mteClass);
+        }
+
+        @Override
+        public IGTHatchAdder<? super MTELinePackUnit> adder() {
+            return adder;
+        }
+
+        @Override
+        public long count(MTELinePackUnit machine) {
+            return counter.applyAsLong(machine);
+        }
+    }
+}
