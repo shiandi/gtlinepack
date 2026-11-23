@@ -30,7 +30,7 @@ public class CommandGTLinePack extends CommandBase {
     public void processCommand(ICommandSender sender, String[] args) {
         if (args.length == 1 && "give".equals(args[0])) {
             EntityPlayerMP player = getCommandSenderAsPlayer(sender);
-            ItemStack stack = new ItemStack(GregTechAPI.sBlockMachines, 1, MTELinePackUnit.CONTROLLER_ID);
+            ItemStack stack = new ItemStack(GregTechAPI.sBlockMachines, 1, MTELinePackUnit.assignedId);
             if (!player.inventory.addItemStackToInventory(stack)) {
                 player.entityDropItem(stack, 0.5F);
             }

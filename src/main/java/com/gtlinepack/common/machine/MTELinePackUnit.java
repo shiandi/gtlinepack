@@ -43,8 +43,14 @@ import gregtech.api.util.MultiblockTooltipBuilder;
 public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     implements ISurvivalConstructable, ICasingTextureProvider {
 
-    /** 机器 ID：取高位段，避开 GT 本体与常见 addon 占用段（上限 32766）。 */
-    public static final int CONTROLLER_ID = 32700;
+    /**
+     * 机器 ID 由加载完成时动态分配（见 CommonProxy#loadComplete）：
+     * 固定 ID 会和其他 addon 撞车（实测 32700 被 simplification 占用），所以扫描空闲 ID。
+     */
+    public static int assignedId = -1;
+    /** 分配范围：高位段，避开 GT 本体（<2048）与常见 addon 段。 */
+    public static final int ID_RANGE_START = 32600;
+    public static final int ID_RANGE_END = 32760;
     /** 供注册与 /give 使用的原型实例。 */
     public static MTELinePackUnit PROTOTYPE;
 
