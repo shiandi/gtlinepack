@@ -28,8 +28,8 @@ import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
 import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
 import gregtech.api.recipe.RecipeMap;
-import gregtech.api.util.CheckRecipeResult;
-import gregtech.api.util.CheckRecipeResultRegistry;
+import gregtech.api.recipe.check.CheckRecipeResult;
+import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.IGTHatchAdder;
 import gregtech.api.util.MultiblockTooltipBuilder;
@@ -52,9 +52,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     private static final int CASING_META = 0;
     private static final int HINT_CASING = 1;
 
-    private static final String[][] SHAPE = new String[][] {
-        { "CCC", "CCC", "CCC" },
-        { "C~C", "C-C", "CCC" },
+    private static final String[][] SHAPE = new String[][] { { "CCC", "CCC", "CCC" }, { "C~C", "C-C", "CCC" },
         { "CCC", "CCC", "CCC" } };
 
     private static final IStructureDefinition<MTELinePackUnit> STRUCTURE_DEFINITION = StructureDefinition
@@ -138,13 +136,14 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     @Override
     public ITexture[] getTexture(IGregTechTileEntity aBaseMetaTileEntity, ForgeDirection side, ForgeDirection aFacing,
-        int colorIndex, boolean aActive, int redstoneLevel) {
+        int colorIndex, boolean aActive, boolean redstoneLevel) {
         return new ITexture[] { getCasingTexture() };
     }
 
     @Override
     public ITexture getCasingTexture() {
-        return Textures.BlockIcons.getCasingTextureForId(GTUtility.getCasingTextureIndex(GregTechAPI.sBlockCasings2, CASING_META));
+        return Textures.BlockIcons
+            .getCasingTextureForId(GTUtility.getCasingTextureIndex(GregTechAPI.sBlockCasings2, CASING_META));
     }
 
     private enum LinePackHatchElement implements IHatchElement<MTELinePackUnit> {
