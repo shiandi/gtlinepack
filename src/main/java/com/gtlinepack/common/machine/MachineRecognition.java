@@ -92,9 +92,13 @@ public final class MachineRecognition {
             .getName();
         String displayName = stack.getDisplayName();
 
-        // 多方块控制器：允许没有静态 RecipeMap，标识用机器 local name
+        // 多方块控制器：优先用 getRecipeMap()（大型化学反应釜等有），没有才退回 local name
         if (mte instanceof MTEMultiBlockBase multi) {
-            String identifier = multi.getLocalName();
+            RecipeMap<?> multiMap = null;
+            try {
+                multiMap = multi.getRecipeMap();
+            } catch (Throwable ignored) {}
+            String identifier = multiMap != null ? multiMap.unlocalizedName : multi.getLocalName();
             if (identifier == null || identifier.isEmpty()) {
                 identifier = mte.getClass()
                     .getSimpleName();
