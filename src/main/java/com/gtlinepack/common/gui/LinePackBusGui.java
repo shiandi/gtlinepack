@@ -34,11 +34,15 @@ import gregtech.common.gui.modularui.hatch.base.MTEHatchBaseGui;
  */
 public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
 
+    private static final int SHOWN_MODULES = 6;
     private static final int ROW_HEIGHT = SLOT_SIZE;
     private static final int BLOCK_HEIGHT = SLOT_SIZE * 2;
+    private static final int BLOCK_GAP = 6;
     private static final int TIER_X = 18;
     private static final int TIER_WIDTH = 30;
-    private static final int GLYPH_X = 48;
+    private static final int LABEL_X = 48;
+    private static final int LABEL_WIDTH = 14;
+    private static final int GLYPH_X = LABEL_X + LABEL_WIDTH;
     private static final int MAX_ITEM_INPUTS = 9;
     private static final int MAX_FLUID_INPUTS = 6;
     private static final int MAX_ITEM_OUTPUTS = 9;
@@ -91,7 +95,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         ParentWidget<?> block = new ParentWidget<>().width(BOARD_WIDTH)
             .height(BLOCK_HEIGHT)
             .left(0)
-            .top(index * BLOCK_HEIGHT);
+            .top(index * (BLOCK_HEIGHT + BLOCK_GAP));
 
         // 第 1 行：机器槽 + 等级
         block.child(
@@ -106,7 +110,13 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 .top(0)
                 .textAlign(Alignment.CenterLeft));
 
-        // 第 1 行：输入物品 + 输入流体
+        // 第 1 行：输入标签 + 输入物品 + 输入流体
+        block.child(
+            new TextWidget<>("§7入").width(LABEL_WIDTH)
+                .height(ROW_HEIGHT)
+                .left(LABEL_X)
+                .top(0)
+                .textAlign(Alignment.CenterLeft));
         int x = GLYPH_X;
         for (int k = 0; k < MAX_ITEM_INPUTS; k++) {
             block.child(
@@ -121,7 +131,13 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             x += SLOT_SIZE;
         }
 
-        // 第 2 行：输出物品 + 输出流体
+        // 第 2 行：输出标签 + 输出物品 + 输出流体
+        block.child(
+            new TextWidget<>("§7出").width(LABEL_WIDTH)
+                .height(ROW_HEIGHT)
+                .left(LABEL_X)
+                .top(SLOT_SIZE)
+                .textAlign(Alignment.CenterLeft));
         x = GLYPH_X;
         for (int k = 0; k < MAX_ITEM_OUTPUTS; k++) {
             block.child(
@@ -287,7 +303,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         if (stack == null) return "§8-";
         MachineRecognition.Result result = MachineRecognition.validate(stack);
         if (!result.ok()) return "§c!";
-        if (result.tier < 0) return "§8能源";
+        if (result.tier < 0) return "";
         return "§e" + result.tierName();
     }
 
@@ -304,12 +320,12 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     @Override
     protected int getBasePanelWidth() {
         // 紧凑：只比标准仓略宽
-        return super.getBasePanelWidth() + 160;
+        return super.getBasePanelWidth() + 170;
     }
 
     @Override
     protected int getBasePanelHeight() {
         // 8 行 × 18px 紧凑行 + 玩家物品栏
-        return MTEHatchLinePackBus.MODULE_SLOTS * BLOCK_HEIGHT + 100;
+        return SHOWN_MODULES * BLOCK_HEIGHT + (SHOWN_MODULES - 1) * BLOCK_GAP + 100;
     }
 }
