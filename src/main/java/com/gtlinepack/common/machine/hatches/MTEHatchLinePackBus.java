@@ -2,6 +2,7 @@ package com.gtlinepack.common.machine.hatches;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraftforge.common.util.ForgeDirection;
@@ -40,12 +41,41 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     /** GUI 里当前高亮的模块行（客户端临时状态，不存盘）。 */
     public int clientSelectedModule = -1;
 
+    /** 每个模块指定的配方：key（配方池 id + 序号）与显示名。 */
+    public final String[] moduleRecipeKey = new String[MODULE_SLOTS];
+    public final String[] moduleRecipeName = new String[MODULE_SLOTS];
+
     public MTEHatchLinePackBus(int aID, String aName, String aNameRegional) {
         super(aID, aName, aNameRegional, 1, TOTAL_SLOTS);
     }
 
     public MTEHatchLinePackBus(String aName, int aTier, int aSlots, String[] aDescription, ITexture[][][] aTextures) {
         super(aName, aTier, aSlots, aDescription, aTextures);
+    }
+
+    @Override
+    public void saveNBTData(NBTTagCompound aNBT) {
+        super.saveNBTData(aNBT);
+        NBTTagCompound tag = new NBTTagCompound();
+        for (int i = 0; i < MODULE_SLOTS; i++) {
+            if (moduleRecipeKey[i] != null) {
+                tag.setString("key" + i, moduleRecipeKey[i]);
+                tag.setString("name" + i, moduleRecipeName[i] == null ? "" : moduleRecipeName[i]);
+            }
+        }
+        aNBT.setTag("gtlinepack_recipes", tag);
+    }
+
+    @Override
+    public void loadNBTData(NBTTagCompound aNBT) {
+        super.loadNBTData(aNBT);
+        NBTTagCompound tag = aNBT.getCompoundTag("gtlinepack_recipes");
+        for (int i = 0; i < MODULE_SLOTS; i++) {
+            if (tag.hasKey("key" + i)) {
+                moduleRecipeKey[i] = tag.getString("key" + i);
+                moduleRecipeName[i] = tag.getString("name" + i);
+            }
+        }
     }
 
     @Override

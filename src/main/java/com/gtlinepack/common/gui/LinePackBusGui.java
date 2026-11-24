@@ -6,6 +6,7 @@ import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.value.sync.StringSyncValue;
 import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.TextWidget;
@@ -29,6 +30,8 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
 
     private static final int TIER_WIDTH = 34;
 
+    private final StringSyncValue[] recipeNameSync = new StringSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
+
     public LinePackBusGui(MTEHatchLinePackBus hatch) {
         super(hatch);
     }
@@ -39,6 +42,14 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         syncManager.registerSlotGroup("gtlinepack_modules", 1);
         syncManager.registerSlotGroup("gtlinepack_circuits", 1);
         syncManager.registerSlotGroup("gtlinepack_aux", 2);
+        for (int i = 0; i < MTEHatchLinePackBus.MODULE_SLOTS; i++) {
+            final int index = i;
+            StringSyncValue sync = new StringSyncValue(
+                () -> machine.moduleRecipeName[index],
+                value -> machine.moduleRecipeName[index] = value).allowC2S();
+            recipeNameSync[i] = sync;
+            syncManager.syncValue("gtlinepack_recipe_" + i, sync);
+        }
     }
 
     @Override
@@ -140,10 +151,14 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         return "§f" + result.identifier;
     }
 
-    /** 配方：M3c 先占位；选中行后接入 NEI 覆盖/配方选择器。 */
+    /** 配方显示：已指定则显示配方摘要，否则提示用命令/选择器指定。 */
     private String recipeText(int index) {
         if (machine.getStackInSlot(machineSlotIndex(index)) == null) return "§8配方：-";
-        if (machine.clientSelectedModule == index) return "§e▶ 已选中，配方：未指定（待 NEI 选择）";
+        String name = machine.moduleRecipeName[index];
+        if (name != null && !name.isEmpty()) return "§a配方：" + name;
+        if (machine.clientSelectedModule == index) {
+            return "§e▶ 已选中，配方未指定（/gtlinepack recipes " + (index + 1) + "）";
+        }
         return "§8配方：未指定（点右侧『选』高亮）";
     }
 
