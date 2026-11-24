@@ -59,6 +59,7 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     @Override
     public void saveNBTData(NBTTagCompound aNBT) {
         super.saveNBTData(aNBT);
+        aNBT.setBoolean("disableSort", true);
         NBTTagCompound tag = new NBTTagCompound();
         for (int i = 0; i < MODULE_SLOTS; i++) {
             if (moduleRecipeKey[i] != null) {
@@ -73,6 +74,8 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     @Override
     public void loadNBTData(NBTTagCompound aNBT) {
         super.loadNBTData(aNBT);
+        // 旧存档里没有 disableSort 字段会被读成 false，这里强制关掉自动整理
+        disableSort = true;
         NBTTagCompound tag = aNBT.getCompoundTag("gtlinepack_recipes");
         for (int i = 0; i < MODULE_SLOTS; i++) {
             if (tag.hasKey("key" + i)) {
@@ -121,6 +124,25 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
 
     public int moduleSlot(int index) {
         return index;
+    }
+
+    @Override
+    public void onPostTick(IGregTechTileEntity aBaseMetaTileEntity, long aTick) {
+        super.onPostTick(aBaseMetaTileEntity, aTick);
+        if (aBaseMetaTileEntity.isServerSide() && aTick % 20 == 0) {
+            boolean changed = false;
+            for (int i = 0; i < MODULE_SLOTS; i++) {
+                if (getStackInSlot(i) == null) {
+                    if (moduleRecipeKey[i] != null || moduleRecipeName[i] != null || moduleCircuit[i] != 0) {
+                        moduleRecipeKey[i] = null;
+                        moduleRecipeName[i] = null;
+                        moduleCircuit[i] = 0;
+                        changed = true;
+                    }
+                }
+            }
+            if (changed) markDirty();
+        }
     }
 
     @Override

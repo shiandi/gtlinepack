@@ -207,6 +207,8 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     }
 
     private GTRecipe resolveRecipe(int module) {
+        // 机器取出后不再显示残留配方
+        if (machine.getStackInSlot(module) == null) return null;
         String key = machine.moduleRecipeKey[module];
         if (key == null) return null;
         int split = key.lastIndexOf('#');
@@ -248,6 +250,16 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         if (text == null) return "";
         if (text.length() <= max) return text;
         return text.substring(0, Math.max(1, max - 1)) + "…";
+    }
+
+    @Override
+    protected boolean supportsBottomLeftCornerFlow() {
+        return false;
+    }
+
+    @Override
+    protected boolean supportsBottomRightCornerFlow() {
+        return false;
     }
 
     @Override
