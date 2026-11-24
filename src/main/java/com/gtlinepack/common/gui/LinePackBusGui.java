@@ -13,6 +13,7 @@ import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.FluidDisplayWidget;
 import com.cleanroommc.modularui.widgets.ItemDisplayWidget;
+import com.cleanroommc.modularui.widgets.PagedWidget;
 import com.cleanroommc.modularui.widgets.TextWidget;
 import com.cleanroommc.modularui.widgets.slot.ItemSlot;
 import com.cleanroommc.modularui.widgets.slot.ModularSlot;
@@ -51,7 +52,6 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private static final int BOARD_WIDTH = GLYPH_X + (MAX_ITEM_INPUTS + MAX_FLUID_INPUTS) * SLOT_SIZE;
 
     private final StringSyncValue[] recipeNameSync = new StringSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
-    private final ParentWidget<?>[] blockWidgets = new ParentWidget<?>[MTEHatchLinePackBus.MODULE_SLOTS];
 
     public LinePackBusGui(MTEHatchLinePackBus hatch) {
         super(hatch);
@@ -82,14 +82,69 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     protected ParentWidget<?> createContentSection(ModularPanel panel, PanelSyncManager syncManager) {
         ParentWidget<?> content = super.createContentSection(panel, syncManager);
 
+        int pageHeight = SHOWN_PER_PAGE * (BLOCK_HEIGHT + BLOCK_GAP);
+        int pages = (MTEHatchLinePackBus.MODULE_SLOTS + SHOWN_PER_PAGE - 1) / SHOWN_PER_PAGE;
+
+        PagedWidget<?> pager = new PagedWidget<>();
+        PagedWidget.Controller controller = new PagedWidget.Controller();
+        pager.size(BOARD_WIDTH, pageHeight)
+            .controller(controller)
+            .initialPage(Math.max(0, Math.min(pages - 1, machine.clientPage)))
+            .onPageChange(page -> machine.clientPage = page);
+
+        for (int page = 0; page < pages; page++) {
+            ParentWidget<?> pageWidget = new ParentWidget<>().size(BOARD_WIDTH, pageHeight);
+            for (int row = 0; row < SHOWN_PER_PAGE; row++) {
+                int module = page * SHOWN_PER_PAGE + row;
+                if (module >= MTEHatchLinePackBus.MODULE_SLOTS) break;
+                ParentWidget<?> block = createModuleBlock(module);
+                block.left(0)
+                    .top(row * (BLOCK_HEIGHT + BLOCK_GAP));
+                pageWidget.child(block);
+            }
+            pager.addPage(pageWidget);
+        }
+
         ParentWidget<?> board = new ParentWidget<>().width(BOARD_WIDTH)
-            .height(MTEHatchLinePackBus.MODULE_SLOTS * BLOCK_HEIGHT)
+            .height(pageHeight + SLOT_SIZE + 6)
             .left(0)
             .top(0);
+        board.child(
+            pager.left(0)
+                .top(0));
 
-        for (int i = 0; i < MTEHatchLinePackBus.MODULE_SLOTS; i++) {
-            board.child(createModuleBlock(i));
-        }
+        int pageRowY = pageHeight + 2;
+        board.child(
+            new ButtonWidget<>().size(SLOT_SIZE, SLOT_SIZE)
+                .left(0)
+                .top(pageRowY)
+                .onMouseTapped(b -> {
+                    controller.previousPage();
+                    return true;
+                })
+                .child(
+                    new TextWidget<>("§7◀").width(SLOT_SIZE)
+                        .height(SLOT_SIZE)
+                        .textAlign(Alignment.Center)));
+        board.child(
+            new TextWidget<>(IKey.dynamic(() -> "§e" + (machine.clientPage + 1) + "§7/" + pages)).width(40)
+                .height(SLOT_SIZE)
+                .left(SLOT_SIZE + 4)
+                .top(pageRowY)
+                .textAlign(Alignment.CenterLeft));
+        board.child(
+            new ButtonWidget<>().size(SLOT_SIZE, SLOT_SIZE)
+                .left(SLOT_SIZE + 48)
+                .top(pageRowY)
+                .onMouseTapped(b -> {
+                    controller.nextPage();
+                    return true;
+                })
+                .child(
+                    new TextWidget<>("§7▶").width(SLOT_SIZE)
+                        .height(SLOT_SIZE)
+                        .textAlign(Alignment.Center)));
+
         return content.child(board);
     }
 
@@ -182,23 +237,6 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         });
 
         return block;
-    }
-
-    private static int pageOf(int moduleIndex) {
-        return moduleIndex / SHOWN_PER_PAGE;
-    }
-
-    /** 翻页：切换当前页并把对应模块块设为可见。 */
-    private void switchPage(int delta, ParentWidget<?> board) {
-        int pages = (MTEHatchLinePackBus.MODULE_SLOTS + SHOWN_PER_PAGE - 1) / SHOWN_PER_PAGE;
-        int next = machine.clientPage + delta;
-        if (next < 0) next = pages - 1;
-        if (next >= pages) next = 0;
-        machine.clientPage = next;
-        for (int i = 0; i < MTEHatchLinePackBus.MODULE_SLOTS; i++) {
-            ParentWidget<?> block = blockWidgets[i];
-            if (block != null) block.setEnabled(pageOf(i) == next);
-        }
     }
 
     /** 行内流体图标。 */
@@ -346,6 +384,6 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     @Override
     protected int getBasePanelHeight() {
         // 8 行 × 18px 紧凑行 + 玩家物品栏
-        return SHOWN_PER_PAGE * (BLOCK_HEIGHT + BLOCK_GAP) + SLOT_SIZE + 4 + 100;
+        return SHOWN_PER_PAGE * (BLOCK_HEIGHT + BLOCK_GAP) + SLOT_SIZE + 90;
     }
 }
