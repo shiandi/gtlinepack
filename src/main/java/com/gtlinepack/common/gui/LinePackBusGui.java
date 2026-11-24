@@ -4,81 +4,106 @@ import net.minecraft.item.ItemStack;
 
 import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widgets.TextWidget;
 import com.cleanroommc.modularui.widgets.layout.Flow;
-import com.cleanroommc.modularui.widgets.layout.Grid;
+import com.cleanroommc.modularui.widgets.slot.ItemSlot;
+import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import com.gtlinepack.common.machine.MachineRecognition;
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
 
 import gregtech.common.gui.modularui.hatch.base.MTEHatchBaseGui;
-import gregtech.common.modularui2.widget.builder.ItemSlotGridBuilder;
 
 /**
- * 模块仓 GUI：
+ * 模块仓 GUI，一行一个机器：
  * 
  * <pre>
- * [机器槽] [T1 | 配方池 ……占满一行]
- * [机器槽] [T2 | 配方池 ……]
- * ...
+ * [机器] [虚拟电路板] [电压等级] [机器标识/配方池 …占满一行]
  * </pre>
  * 
- * 左边一列机器槽，右边每行显示该机器的等级 + 配方池；面板往下加高，不往右拉宽。
- * 槽位只接受通过 {@link MachineRecognition} 校验的机器。
+ * 虚拟电路板用来给每台机器单独指定配方（调度器后续读取）。
  */
 public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
+
+    private static final int TIER_WIDTH = 30;
 
     public LinePackBusGui(MTEHatchLinePackBus hatch) {
         super(hatch);
     }
 
     @Override
+    protected void registerSyncValues(PanelSyncManager syncManager) {
+        super.registerSyncValues(syncManager);
+        syncManager.registerSlotGroup("gtlinepack_modules", 1);
+        syncManager.registerSlotGroup("gtlinepack_circuits", 1);
+    }
+
+    @Override
     protected ParentWidget<?> createContentSection(ModularPanel panel, PanelSyncManager syncManager) {
         ParentWidget<?> content = super.createContentSection(panel, syncManager);
 
-        // 左：一列机器槽（1 列 × N 行）
-        Grid slots = new ItemSlotGridBuilder(machine.inventoryHandler, syncManager).size(1, MTEHatchLinePackBus.SLOTS)
-            .filter(
-                stack -> MachineRecognition.validate(stack)
-                    .ok())
-            .build();
-
-        // 右：与槽位逐行对齐的说明（等级 + 配方池），宽度占满剩余
-        Flow textColumn = Flow.column()
-            .widthRel(1f)
+        Flow rows = Flow.column()
+            .fullWidth()
             .childPadding(0);
-        for (int i = 0; i < MTEHatchLinePackBus.SLOTS; i++) {
+
+        for (int i = 0; i < MTEHatchLinePackBus.MODULE_SLOTS; i++) {
             final int slot = i;
-            textColumn.child(
+            Flow row = Flow.row()
+                .fullWidth()
+                .height(SLOT_SIZE);
+
+            // 机器槽
+            row.child(
+                new ItemSlot().size(SLOT_SIZE)
+                    .slot(new ModularSlot(machine.inventoryHandler, slot).slotGroup("gtlinepack_modules")));
+            // 虚拟电路板槽
+            row.child(
+                new ItemSlot().size(SLOT_SIZE)
+                    .slot(
+                        new ModularSlot(machine.inventoryHandler, MTEHatchLinePackBus.MODULE_SLOTS + slot)
+                            .slotGroup("gtlinepack_circuits")));
+            // 电压等级
+            row.child(
+                new TextWidget<>(IKey.dynamic(() -> tierText(slot))).width(TIER_WIDTH)
+                    .height(SLOT_SIZE)
+                    .textAlign(Alignment.CenterLeft));
+            // 标识/配方池，占满剩余
+            row.child(
                 new TextWidget<>(IKey.dynamic(() -> describeSlot(slot))).widthRel(1f)
-                    .height(SLOT_SIZE));
+                    .height(SLOT_SIZE)
+                    .textAlign(Alignment.CenterLeft));
+
+            rows.child(row);
         }
 
-        return content.child(
-            Flow.row()
-                .fullWidth()
-                .child(slots)
-                .child(textColumn));
+        return content.child(rows);
+    }
+
+    private String tierText(int slot) {
+        ItemStack stack = machine.getStackInSlot(slot);
+        if (stack == null) return "§8-";
+        MachineRecognition.Result result = MachineRecognition.validate(stack);
+        if (!result.ok()) return "§c!";
+        return "§e" + result.tierName();
     }
 
     private String describeSlot(int slot) {
         ItemStack stack = machine.getStackInSlot(slot);
-        if (stack == null) return "§8" + (slot + 1) + "  空";
+        if (stack == null) return "§8空";
         MachineRecognition.Result result = MachineRecognition.validate(stack);
-        if (!result.ok()) return "§c" + (slot + 1) + "  " + result.reason();
-        String map = result.recipeMapId == null ? "?" : result.recipeMapId;
-        return "§7" + (slot + 1) + " §fT" + result.tier + " §8" + map;
+        if (!result.ok()) return "§c" + result.reason();
+        return "§f" + result.identifier;
     }
 
     @Override
     protected int getBasePanelWidth() {
-        return super.getBasePanelWidth() + 72;
+        return super.getBasePanelWidth() + 96;
     }
 
     @Override
     protected int getBasePanelHeight() {
-        // 内容区默认只有 2 行槽的高度，按实际槽数往下加高
-        return super.getBasePanelHeight() + (MTEHatchLinePackBus.SLOTS - 2) * SLOT_SIZE;
+        return super.getBasePanelHeight() + (MTEHatchLinePackBus.MODULE_SLOTS - 2) * SLOT_SIZE;
     }
 }

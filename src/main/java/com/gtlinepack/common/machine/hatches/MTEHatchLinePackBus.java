@@ -26,13 +26,15 @@ import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
  */
 public class MTEHatchLinePackBus extends MTEHatchInputBus {
 
-    /** 每个模块仓的槽位数（先常量，后续进配置）。 */
-    public static final int SLOTS = 8;
+    /** 模块（机器）槽位数。 */
+    public static final int MODULE_SLOTS = 8;
+    /** 每个模块配一个"虚拟电路板"槽（机器槽之后紧跟电路槽）。 */
+    public static final int TOTAL_SLOTS = MODULE_SLOTS * 2;
     /** 由注册时动态分配。 */
     public static int assignedId = -1;
 
     public MTEHatchLinePackBus(int aID, String aName, String aNameRegional) {
-        super(aID, aName, aNameRegional, 1, SLOTS);
+        super(aID, aName, aNameRegional, 1, TOTAL_SLOTS);
     }
 
     public MTEHatchLinePackBus(String aName, int aTier, int aSlots, String[] aDescription, ITexture[][][] aTextures) {
@@ -42,6 +44,14 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     @Override
     public ModularPanel buildUI(PosGuiData data, PanelSyncManager syncManager, UISettings uiSettings) {
         return new LinePackBusGui(this).build(data, syncManager, uiSettings);
+    }
+
+    public int moduleSlot(int index) {
+        return index;
+    }
+
+    public int circuitSlot(int index) {
+        return MODULE_SLOTS + index;
     }
 
     @Override

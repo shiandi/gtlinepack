@@ -8,24 +8,19 @@ import net.minecraft.item.ItemStack;
 
 import com.gtlinepack.Config;
 
+import gregtech.api.enums.GTValues;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEBasicMachine;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
-import gregtech.api.metatileentity.implementations.MTETieredMachineBlock;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.common.blocks.ItemMachines;
 
 /**
- * 机器模块识别（M3c）：判断物品能否作为模块、以及识别出的机器名/等级/配方池。
+ * 机器模块识别（M3c）。
  * <p>
- * 排除规则（M3c）：
- * <ul>
- * <li>不是 GT 机器；</li>
- * <li>不是加工机器（单方块机器 / 多方块控制器）；</li>
- * <li>没有配方池（{@code getRecipeMap() == null}）；</li>
- * <li>带模式切换的机器（暂不支持，需要先选模式）；</li>
- * <li>配置黑名单里的类名 / 配方池 id。</li>
- * </ul>
+ * 单方块机器：等级取 {@code mTier}，标识取配方池 id。<br>
+ * 多方块控制器：很多没有静态 RecipeMap 登记，等级也由能源仓决定 → 等级显示 "?"，标识取机器 local name。<br>
+ * 排除：非 GT 机器、非加工机器、单方块无配方池、多模式（启发式）、配置黑名单。
  */
 public final class MachineRecognition {
 
@@ -44,21 +39,22 @@ public final class MachineRecognition {
 
         public final Status status;
         public final String machineName;
+        /** 单方块机器等级；多方块/未知为 -1。 */
         public final int tier;
-        public final String recipeMapId;
+        /** 单方块：配方池 id；多方块：机器 local name。 */
+        public final String identifier;
 
-        private Result(Status status, String machineName, int tier, String recipeMapId) {
+        private Result(Status status, String machineName, int tier, String identifier) {
             this.status = status;
             this.machineName = machineName;
             this.tier = tier;
-            this.recipeMapId = recipeMapId;
+            this.identifier = identifier;
         }
 
         public boolean ok() {
             return status == Status.OK;
         }
 
-        /** 失败原因（中文，给玩家看）。 */
         public String reason() {
             switch (status) {
                 case NOT_GT:
@@ -66,24 +62,25 @@ public final class MachineRecognition {
                 case NOT_PROCESSING:
                     return "不是加工机器（只接受单方块机器 / 多方块控制器）";
                 case NO_RECIPE_MAP:
-                    return "没有配方池（可能是发电机、仓、特殊机器）";
+                    return "没有配方池（发电机、仓等不能当模块）";
                 case MULTI_MODE:
-                    return "多模式机器暂不支持（需要先确定模式）";
+                    return "多模式机器暂不支持";
                 case BLACKLISTED:
-                    return "已在排除清单中（config: moduleBlacklist）";
+                    return "在排除清单里（config: moduleBlacklist）";
                 default:
                     return "";
             }
         }
 
-        public String describe() {
-            if (!ok()) return null;
-            return machineName + " | T" + tier + " | " + recipeMapId;
+        /** 显示的电压等级名，如 LV / EV；未知为 "?"。 */
+        public String tierName() {
+            if (tier < 0 || tier >= GTValues.VN.length) return "?";
+            return GTValues.VN[tier];
         }
 
-        @Override
-        public String toString() {
-            return ok() ? describe() : "[" + status + "] " + reason();
+        public String describe() {
+            if (!ok()) return null;
+            return tierName() + " | " + identifier;
         }
     }
 
@@ -91,39 +88,58 @@ public final class MachineRecognition {
         IMetaTileEntity mte = ItemMachines.getMetaTileEntity(stack);
         if (mte == null) return new Result(Status.NOT_GT, null, -1, null);
 
-        String cls = mte.getClass()
+        String className = mte.getClass()
             .getName();
-        String name = stack.getDisplayName();
+        String displayName = stack.getDisplayName();
 
-        // 只接受加工机器
-        boolean processing = mte instanceof MTEBasicMachine || mte instanceof MTEMultiBlockBase;
-        if (!processing) return new Result(Status.NOT_PROCESSING, name, -1, null);
-
-        RecipeMap<?> map = null;
-        int tier = -1;
+        // 多方块控制器：允许没有静态 RecipeMap，标识用机器 local name
         if (mte instanceof MTEMultiBlockBase multi) {
-            map = multi.getRecipeMap();
-        } else {
-            MTEBasicMachine basic = (MTEBasicMachine) mte;
-            map = basic.getRecipeMap();
-            tier = basic.mTier;
+            String identifier = multi.getLocalName();
+            if (identifier == null || identifier.isEmpty()) {
+                identifier = mte.getClass()
+                    .getSimpleName();
+            }
+            if (isBlacklisted(className, identifier)) {
+                return new Result(Status.BLACKLISTED, displayName, -1, identifier);
+            }
+            if (hasModeSwitcher(mte.getClass())) {
+                return new Result(Status.MULTI_MODE, displayName, -1, identifier);
+            }
+            return new Result(Status.OK, displayName, -1, identifier);
         }
 
-        if (map == null) return new Result(Status.NO_RECIPE_MAP, name, tier, null);
+        // 单方块机器：必须有配方池
+        if (mte instanceof MTEBasicMachine basic) {
+            RecipeMap<?> map = basic.getRecipeMap();
+            int tier = basic.mTier;
+            if (map == null) return new Result(Status.NO_RECIPE_MAP, displayName, tier, null);
+            String identifier = map.unlocalizedName;
+            if (isBlacklisted(className, identifier)) {
+                return new Result(Status.BLACKLISTED, displayName, tier, identifier);
+            }
+            if (hasModeSwitcher(mte.getClass())) {
+                return new Result(Status.MULTI_MODE, displayName, tier, identifier);
+            }
+            return new Result(Status.OK, displayName, tier, identifier);
+        }
 
-        String mapId = map.unlocalizedName;
-        if (isBlacklisted(cls, mapId)) return new Result(Status.BLACKLISTED, name, tier, mapId);
-        if (hasModeSwitcher(mte.getClass())) return new Result(Status.MULTI_MODE, name, tier, mapId);
-
-        return new Result(Status.OK, name, tier, mapId);
+        return new Result(Status.NOT_PROCESSING, displayName, -1, null);
     }
 
-    /** 兼容旧调用：成功返回描述，失败返回 null。 */
+    /** 兼容旧调用。 */
     public static String describe(ItemStack stack) {
         return validate(stack).describe();
     }
 
-    private static boolean isBlacklisted(String className, String recipeMapId) {
+    /** 是否是可用的"虚拟电路板"物品（GT 集成/可编程电路）。 */
+    public static boolean isCircuit(ItemStack stack) {
+        if (stack == null) return false;
+        String name = stack.getUnlocalizedName();
+        return name != null && name.toLowerCase(Locale.ENGLISH)
+            .contains("integrated_circuit");
+    }
+
+    private static boolean isBlacklisted(String className, String identifier) {
         String[] list = Config.moduleBlacklist;
         if (list == null) return false;
         for (String raw : list) {
@@ -132,15 +148,13 @@ public final class MachineRecognition {
                     .isEmpty()
             ) continue;
             String entry = raw.trim();
-            if (entry.equalsIgnoreCase(className) || entry.equalsIgnoreCase(recipeMapId)) return true;
+            if (entry.equalsIgnoreCase(className)) return true;
+            if (identifier != null && entry.equalsIgnoreCase(identifier)) return true;
         }
         return false;
     }
 
-    /**
-     * 多模式机器探测：类里出现 {@code mode}/{@code setMode}/{@code getMode}/{@code getModes} 这类成员即视为
-     * "带模式切换"。（不追求完美，宁可少收，前端聊天会提示原因。）
-     */
+    /** 多模式探测：类里出现 mode / setMode / getMode / getModes / hasModes 即视为带模式切换。 */
     private static boolean hasModeSwitcher(Class<?> clazz) {
         for (Class<?> c = clazz; c != null && c != Object.class; c = c.getSuperclass()) {
             for (Field f : c.getDeclaredFields()) {
@@ -157,12 +171,5 @@ public final class MachineRecognition {
             }
         }
         return false;
-    }
-
-    /** 仅供调试：打印等级（可能 -1）。 */
-    public static int tierOf(ItemStack stack) {
-        IMetaTileEntity mte = ItemMachines.getMetaTileEntity(stack);
-        if (mte instanceof MTETieredMachineBlock tiered) return tiered.mTier;
-        return -1;
     }
 }
