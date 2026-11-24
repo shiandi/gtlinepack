@@ -28,8 +28,12 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
 
     /** 模块（机器）槽位数。 */
     public static final int MODULE_SLOTS = 8;
-    /** 每个模块配一个"虚拟电路板"槽（机器槽之后紧跟电路槽）。 */
-    public static final int TOTAL_SLOTS = MODULE_SLOTS * 2;
+    /** 每模块：机器 / 虚拟电路板 / 2 个"不消耗输入"槽。 */
+    public static final int SLOTS_PER_MODULE = 4;
+    public static final int CIRCUIT_OFFSET = MODULE_SLOTS;
+    public static final int AUX1_OFFSET = MODULE_SLOTS * 2;
+    public static final int AUX2_OFFSET = MODULE_SLOTS * 3;
+    public static final int TOTAL_SLOTS = MODULE_SLOTS * SLOTS_PER_MODULE;
     /** 由注册时动态分配。 */
     public static int assignedId = -1;
 
@@ -51,7 +55,15 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     }
 
     public int circuitSlot(int index) {
-        return MODULE_SLOTS + index;
+        return CIRCUIT_OFFSET + index;
+    }
+
+    public int aux1Slot(int index) {
+        return AUX1_OFFSET + index;
+    }
+
+    public int aux2Slot(int index) {
+        return AUX2_OFFSET + index;
     }
 
     @Override
