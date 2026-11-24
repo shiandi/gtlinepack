@@ -11,6 +11,7 @@ import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.value.sync.StringSyncValue;
 import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
+import com.cleanroommc.modularui.widgets.ItemDisplayWidget;
 import com.cleanroommc.modularui.widgets.TextWidget;
 import com.cleanroommc.modularui.widgets.slot.ItemSlot;
 import com.cleanroommc.modularui.widgets.slot.ModularSlot;
@@ -36,9 +37,9 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private static final int BOARD_WIDTH = 160;
     private static final int TIER_X = 18;
     private static final int TIER_WIDTH = 24;
-    private static final int POOL_X = 44;
-    private static final int POOL_WIDTH = BOARD_WIDTH - POOL_X - 2 * SLOT_SIZE;
-    private static final int POOL_MAX_CHARS = 20;
+    private static final int GLYPH_X = 40;
+    private static final int ARROW_X = GLYPH_X + 2 * SLOT_SIZE;
+    private static final int OUT_X = ARROW_X + 10;
 
     private final StringSyncValue[] recipeNameSync = new StringSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
 
@@ -101,13 +102,23 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 .left(TIER_X)
                 .top(0)
                 .textAlign(Alignment.CenterLeft));
-        // 配方池
+        // NEI 风格：输入图标×2 → 输出图标×2
+        for (int k = 0; k < 2; k++) {
+            row.child(
+                itemWidget(index, true, k).left(GLYPH_X + k * SLOT_SIZE)
+                    .top(0));
+        }
         row.child(
-            new TextWidget<>(IKey.dynamic(() -> poolText(index))).width(POOL_WIDTH)
+            new TextWidget<>("§7→").width(10)
                 .height(ROW_HEIGHT)
-                .left(POOL_X)
+                .left(ARROW_X)
                 .top(0)
-                .textAlign(Alignment.CenterLeft));
+                .textAlign(Alignment.Center));
+        for (int k = 0; k < 2; k++) {
+            row.child(
+                itemWidget(index, false, k).left(OUT_X + k * SLOT_SIZE)
+                    .top(0));
+        }
         // 配方信息（悬浮显示物品/流体）
         row.child(
             new ButtonWidget<>().size(SLOT_SIZE, SLOT_SIZE)
@@ -132,6 +143,26 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                         .height(ROW_HEIGHT)));
 
         return row;
+    }
+
+    /** 行内物品图标（NEI 风格）。 */
+    private ItemDisplayWidget itemWidget(int module, boolean input, int position) {
+        java.util.function.Supplier<ItemStack> supplier = () -> {
+            GTRecipe recipe = resolveRecipe(module);
+            if (recipe == null) return null;
+            ItemStack[] stacks = input ? recipe.mInputs : recipe.mOutputs;
+            if (stacks == null) return null;
+            int seen = 0;
+            for (ItemStack stack : stacks) {
+                if (stack == null) continue;
+                if (seen == position) return stack;
+                seen++;
+            }
+            return null;
+        };
+        return new ItemDisplayWidget().size(SLOT_SIZE, SLOT_SIZE)
+            .displayAmount(true)
+            .item(new NullableItemValue(supplier));
     }
 
     /** 悬浮提示：配方输入（物品/流体）→ 输出（物品/流体）。 */
@@ -199,20 +230,6 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         MachineRecognition.Result result = MachineRecognition.validate(stack);
         if (!result.ok()) return "§c!";
         return "§e" + result.tierName();
-    }
-
-    private String poolText(int index) {
-        ItemStack stack = machine.getStackInSlot(index);
-        if (stack == null) return "§8空槽";
-        MachineRecognition.Result result = MachineRecognition.validate(stack);
-        if (!result.ok()) return "§c" + truncate(result.reason(), POOL_MAX_CHARS);
-        return "§f" + truncate(result.identifier, POOL_MAX_CHARS);
-    }
-
-    private static String truncate(String text, int max) {
-        if (text == null) return "";
-        if (text.length() <= max) return text;
-        return text.substring(0, Math.max(1, max - 1)) + "…";
     }
 
     @Override
