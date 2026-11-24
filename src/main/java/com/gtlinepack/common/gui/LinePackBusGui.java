@@ -7,6 +7,7 @@ import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.widget.ParentWidget;
+import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.TextWidget;
 import com.cleanroommc.modularui.widgets.layout.Flow;
 import com.cleanroommc.modularui.widgets.slot.ItemSlot;
@@ -101,6 +102,17 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             new TextWidget<>(IKey.dynamic(() -> recipeText(index))).widthRel(1f)
                 .height(SLOT_SIZE)
                 .textAlign(Alignment.CenterLeft));
+        // 选中按钮：高亮本行（后续选中后从 NEI 选择配方）
+        line2.child(
+            new ButtonWidget<>().size(24, SLOT_SIZE)
+                .onMouseTapped(button -> {
+                    machine.clientSelectedModule = index;
+                    return true;
+                })
+                .child(
+                    new TextWidget<>(IKey.dynamic(() -> machine.clientSelectedModule == index ? "§e✓" : "§7选"))
+                        .textAlign(Alignment.Center)
+                        .height(SLOT_SIZE)));
 
         block.child(line1);
         block.child(line2);
@@ -128,10 +140,11 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         return "§f" + result.identifier;
     }
 
-    /** 配方：M3c 先占位；NEI 覆盖/配方选择器接入后显示具体配方。 */
+    /** 配方：M3c 先占位；选中行后接入 NEI 覆盖/配方选择器。 */
     private String recipeText(int index) {
         if (machine.getStackInSlot(machineSlotIndex(index)) == null) return "§8配方：-";
-        return "§8配方：未指定（待 NEI 覆盖）";
+        if (machine.clientSelectedModule == index) return "§e▶ 已选中，配方：未指定（待 NEI 选择）";
+        return "§8配方：未指定（点右侧『选』高亮）";
     }
 
     @Override

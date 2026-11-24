@@ -37,6 +37,9 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     /** 由注册时动态分配。 */
     public static int assignedId = -1;
 
+    /** GUI 里当前高亮的模块行（客户端临时状态，不存盘）。 */
+    public int clientSelectedModule = -1;
+
     public MTEHatchLinePackBus(int aID, String aName, String aNameRegional) {
         super(aID, aName, aNameRegional, 1, TOTAL_SLOTS);
     }
