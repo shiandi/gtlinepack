@@ -8,6 +8,7 @@ import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.value.DynamicValue;
+import com.cleanroommc.modularui.value.sync.IntSyncValue;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.value.sync.StringSyncValue;
 import com.cleanroommc.modularui.widget.ParentWidget;
@@ -24,6 +25,7 @@ import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.util.GTRecipe;
 import gregtech.common.gui.modularui.hatch.base.MTEHatchBaseGui;
+import gregtech.common.items.ItemIntegratedCircuit;
 
 /**
  * 模块仓 GUI：一个模块两行，整体放在滚动列表里（固定面板高度，不往下无限加高）：
@@ -43,6 +45,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private static final int RECIPE_MAX_CHARS = 30;
 
     private final StringSyncValue[] recipeNameSync = new StringSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final IntSyncValue[] circuitSync = new IntSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
 
     public LinePackBusGui(MTEHatchLinePackBus hatch) {
         super(hatch);
@@ -52,7 +55,6 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     protected void registerSyncValues(PanelSyncManager syncManager) {
         super.registerSyncValues(syncManager);
         syncManager.registerSlotGroup("gtlinepack_modules", 1);
-        syncManager.registerSlotGroup("gtlinepack_circuits", 1);
         syncManager.registerSlotGroup("gtlinepack_aux", 2);
 
         for (int i = 0; i < MTEHatchLinePackBus.MODULE_SLOTS; i++) {
@@ -67,6 +69,12 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 () -> machine.moduleRecipeKey[index] == null ? "" : machine.moduleRecipeKey[index],
                 value -> machine.moduleRecipeKey[index] = value.isEmpty() ? null : value).allowC2S();
             syncManager.syncValue("gtlinepack_recipe_key_" + i, keySync);
+
+            IntSyncValue circuit = new IntSyncValue(
+                () -> machine.moduleCircuit[index],
+                value -> machine.moduleCircuit[index] = value).allowC2S();
+            circuitSync[i] = circuit;
+            syncManager.syncValue("gtlinepack_circuit_" + i, circuit);
         }
     }
 
@@ -108,11 +116,23 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         Flow line2 = Flow.row()
             .fullWidth()
             .height(SLOT_SIZE);
+        // 虚拟电路板：数值选择器（左键 +1，右键 -1），不占物品槽
         line2.child(
-            new ItemSlot().size(SLOT_SIZE)
-                .slot(
-                    new ModularSlot(machine.inventoryHandler, MTEHatchLinePackBus.CIRCUIT_OFFSET + index)
-                        .slotGroup("gtlinepack_circuits")));
+            new ButtonWidget<>().size(SLOT_SIZE, SLOT_SIZE)
+                .onMouseTapped(button -> {
+                    int step = button == 1 ? -1 : 1;
+                    int max = ItemIntegratedCircuit.MAX_CIRCUIT_NUMBER;
+                    int current = machine.moduleCircuit[index];
+                    int next = current + step;
+                    if (next > max) next = 0;
+                    if (next < 0) next = max;
+                    circuitSync[index].setValue(next);
+                    return true;
+                })
+                .child(
+                    new TextWidget<>(IKey.dynamic(() -> circuitText(index))).textAlign(Alignment.Center)
+                        .height(SLOT_SIZE)));
+        // 两个"不消耗输入"槽
         line2.child(
             new ItemSlot().size(SLOT_SIZE)
                 .slot(
@@ -213,6 +233,12 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             index++;
         }
         return null;
+    }
+
+    private String circuitText(int index) {
+        int circuit = machine.moduleCircuit[index];
+        if (circuit <= 0) return "§8-";
+        return "§e" + circuit;
     }
 
     private static String truncate(String text, int max) {

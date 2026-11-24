@@ -29,12 +29,10 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
 
     /** 模块（机器）槽位数。 */
     public static final int MODULE_SLOTS = 8;
-    /** 每模块：机器 / 虚拟电路板 / 2 个"不消耗输入"槽。 */
-    public static final int SLOTS_PER_MODULE = 4;
-    public static final int CIRCUIT_OFFSET = MODULE_SLOTS;
-    public static final int AUX1_OFFSET = MODULE_SLOTS * 2;
-    public static final int AUX2_OFFSET = MODULE_SLOTS * 3;
-    public static final int TOTAL_SLOTS = MODULE_SLOTS * SLOTS_PER_MODULE;
+    /** 每模块：机器槽 + 2 个"不消耗输入"槽（虚拟电路板改为数值选择器，不占物品槽）。 */
+    public static final int AUX1_OFFSET = MODULE_SLOTS;
+    public static final int AUX2_OFFSET = MODULE_SLOTS * 2;
+    public static final int TOTAL_SLOTS = MODULE_SLOTS * 3;
     /** 由注册时动态分配。 */
     public static int assignedId = -1;
 
@@ -44,6 +42,8 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     /** 每个模块指定的配方：key（配方池 id + 序号）与显示名。 */
     public final String[] moduleRecipeKey = new String[MODULE_SLOTS];
     public final String[] moduleRecipeName = new String[MODULE_SLOTS];
+    /** 每个模块的虚拟电路板数值（0 = 未指定；用于选配方/模式）。 */
+    public final int[] moduleCircuit = new int[MODULE_SLOTS];
 
     public MTEHatchLinePackBus(int aID, String aName, String aNameRegional) {
         super(aID, aName, aNameRegional, 1, TOTAL_SLOTS);
@@ -61,6 +61,7 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
             if (moduleRecipeKey[i] != null) {
                 tag.setString("key" + i, moduleRecipeKey[i]);
                 tag.setString("name" + i, moduleRecipeName[i] == null ? "" : moduleRecipeName[i]);
+                tag.setInteger("circuit" + i, moduleCircuit[i]);
             }
         }
         aNBT.setTag("gtlinepack_recipes", tag);
@@ -74,6 +75,7 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
             if (tag.hasKey("key" + i)) {
                 moduleRecipeKey[i] = tag.getString("key" + i);
                 moduleRecipeName[i] = tag.getString("name" + i);
+                moduleCircuit[i] = tag.getInteger("circuit" + i);
             }
         }
     }
@@ -85,10 +87,6 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
 
     public int moduleSlot(int index) {
         return index;
-    }
-
-    public int circuitSlot(int index) {
-        return CIRCUIT_OFFSET + index;
     }
 
     public int aux1Slot(int index) {
