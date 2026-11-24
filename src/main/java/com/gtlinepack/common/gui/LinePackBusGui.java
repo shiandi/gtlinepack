@@ -43,7 +43,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private static final int TIER_X = 18;
     private static final int TIER_WIDTH = 30;
     private static final int LABEL_X = 48;
-    private static final int LABEL_WIDTH = 14;
+    private static final int LABEL_WIDTH = 24;
     private static final int GLYPH_X = LABEL_X + LABEL_WIDTH;
     private static final int MAX_ITEM_INPUTS = 9;
     private static final int MAX_FLUID_INPUTS = 6;
@@ -169,7 +169,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
 
         // 第 1 行：输入标签 + 输入物品 + 输入流体
         block.child(
-            new TextWidget<>("§7入").width(LABEL_WIDTH)
+            new TextWidget<>("§7输入").width(LABEL_WIDTH)
                 .height(ROW_HEIGHT)
                 .left(LABEL_X)
                 .top(0)
@@ -190,7 +190,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
 
         // 第 2 行：输出标签 + 输出物品 + 输出流体
         block.child(
-            new TextWidget<>("§7出").width(LABEL_WIDTH)
+            new TextWidget<>("§7输出").width(LABEL_WIDTH)
                 .height(ROW_HEIGHT)
                 .left(LABEL_X)
                 .top(SLOT_SIZE)
