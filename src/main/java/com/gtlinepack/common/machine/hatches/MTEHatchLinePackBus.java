@@ -28,7 +28,7 @@ import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
 public class MTEHatchLinePackBus extends MTEHatchInputBus {
 
     /** 模块（机器）槽位数。 */
-    public static final int MODULE_SLOTS = 8;
+    public static final int MODULE_SLOTS = 10;
     /** A 方案：不消耗输入由调度器从输入总线自动匹配，模块仓不再需要辅助物品槽。 */
     public static final int USED_SLOTS = MODULE_SLOTS;
     /** 固定 32 槽（只用前 8 个机器槽，其余保留），避免改槽位数导致旧存档里的仓加载失败。 */
@@ -38,6 +38,8 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
 
     /** GUI 里当前高亮的模块行（客户端临时状态，不存盘）。 */
     public int clientSelectedModule = -1;
+    /** GUI 当前页码（客户端临时状态）。 */
+    public int clientPage = 0;
 
     /** 每个模块指定的配方：key（配方池 id + 序号）与显示名。 */
     public final String[] moduleRecipeKey = new String[MODULE_SLOTS];

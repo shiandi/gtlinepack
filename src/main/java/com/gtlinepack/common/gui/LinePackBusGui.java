@@ -34,7 +34,8 @@ import gregtech.common.gui.modularui.hatch.base.MTEHatchBaseGui;
  */
 public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
 
-    private static final int SHOWN_MODULES = 6;
+    private static final int SHOWN_PER_PAGE = 5;
+    private static final int PAGES = (MTEHatchLinePackBus.MODULE_SLOTS + SHOWN_PER_PAGE - 1) / SHOWN_PER_PAGE;
     private static final int ROW_HEIGHT = SLOT_SIZE;
     private static final int BLOCK_HEIGHT = SLOT_SIZE * 2;
     private static final int BLOCK_GAP = 6;
@@ -50,6 +51,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private static final int BOARD_WIDTH = GLYPH_X + (MAX_ITEM_INPUTS + MAX_FLUID_INPUTS) * SLOT_SIZE;
 
     private final StringSyncValue[] recipeNameSync = new StringSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final ParentWidget<?>[] blockWidgets = new ParentWidget<?>[MTEHatchLinePackBus.MODULE_SLOTS];
 
     public LinePackBusGui(MTEHatchLinePackBus hatch) {
         super(hatch);
@@ -95,7 +97,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         ParentWidget<?> block = new ParentWidget<>().width(BOARD_WIDTH)
             .height(BLOCK_HEIGHT)
             .left(0)
-            .top(index * (BLOCK_HEIGHT + BLOCK_GAP));
+            .top((index % SHOWN_PER_PAGE) * (BLOCK_HEIGHT + BLOCK_GAP));
 
         // 第 1 行：机器槽 + 等级
         block.child(
@@ -158,13 +160,14 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 .left(0)
                 .top(SLOT_SIZE)
                 .onMouseTapped(button -> {
-                    machine.clientSelectedModule = index;
+                    machine.clientSelectedModule = machine.clientSelectedModule == index ? -1 : index;
                     return true;
                 })
                 .child(
                     new TextWidget<>(IKey.dynamic(() -> machine.clientSelectedModule == index ? "§e✓" : "§7选"))
-                        .textAlign(Alignment.Center)
-                        .height(ROW_HEIGHT)));
+                        .width(SLOT_SIZE)
+                        .height(SLOT_SIZE)
+                        .textAlign(Alignment.Center)));
 
         // 整行悬浮都能看到配方
         block.tooltipDynamic(tooltip -> {
@@ -179,6 +182,23 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         });
 
         return block;
+    }
+
+    private static int pageOf(int moduleIndex) {
+        return moduleIndex / SHOWN_PER_PAGE;
+    }
+
+    /** 翻页：切换当前页并把对应模块块设为可见。 */
+    private void switchPage(int delta, ParentWidget<?> board) {
+        int pages = (MTEHatchLinePackBus.MODULE_SLOTS + SHOWN_PER_PAGE - 1) / SHOWN_PER_PAGE;
+        int next = machine.clientPage + delta;
+        if (next < 0) next = pages - 1;
+        if (next >= pages) next = 0;
+        machine.clientPage = next;
+        for (int i = 0; i < MTEHatchLinePackBus.MODULE_SLOTS; i++) {
+            ParentWidget<?> block = blockWidgets[i];
+            if (block != null) block.setEnabled(pageOf(i) == next);
+        }
     }
 
     /** 行内流体图标。 */
@@ -326,6 +346,6 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     @Override
     protected int getBasePanelHeight() {
         // 8 行 × 18px 紧凑行 + 玩家物品栏
-        return SHOWN_MODULES * BLOCK_HEIGHT + (SHOWN_MODULES - 1) * BLOCK_GAP + 100;
+        return SHOWN_PER_PAGE * (BLOCK_HEIGHT + BLOCK_GAP) + SLOT_SIZE + 4 + 100;
     }
 }
