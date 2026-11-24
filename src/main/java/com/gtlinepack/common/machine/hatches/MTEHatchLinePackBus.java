@@ -86,6 +86,14 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     public ModularPanel buildUI(PosGuiData data, PanelSyncManager syncManager, UISettings uiSettings) {
         com.gtlinepack.GTLinePack.LOG.info("[GTLinePack] 模块仓 buildUI 入口 (class={})", getClass().getName());
         try {
+            if (data.getPlayer() != null && data.getPlayer().worldObj.isRemote) {
+                data.getPlayer()
+                    .addChatMessage(
+                        new ChatComponentText(
+                            "[GTLinePack-DIAG] buildUI 被调用，自绘面板 = " + LinePackBusGui.class.getSimpleName()));
+            }
+        } catch (Throwable ignored) {}
+        try {
             ModularPanel panel = new LinePackBusGui(this).build(data, syncManager, uiSettings);
             com.gtlinepack.GTLinePack.LOG.info("[GTLinePack] 模块仓 自绘 GUI 构建成功");
             return panel;
@@ -110,6 +118,18 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     @Override
     public MetaTileEntity newMetaEntity(IGregTechTileEntity aTileEntity) {
         return new MTEHatchLinePackBus(mName, mTier, mInventory.length, mDescriptionArray, mTextures);
+    }
+
+    @Override
+    public boolean useMui2() {
+        return true;
+    }
+
+    @Override
+    public void openGui(EntityPlayer player) {
+        player.addChatMessage(
+            new ChatComponentText("[GTLinePack-DIAG] openGui on " + (player.worldObj.isRemote ? "CLIENT" : "SERVER")));
+        super.openGui(player);
     }
 
     @Override
