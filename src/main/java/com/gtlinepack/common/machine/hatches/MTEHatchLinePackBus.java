@@ -47,10 +47,13 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
 
     public MTEHatchLinePackBus(int aID, String aName, String aNameRegional) {
         super(aID, aName, aNameRegional, 1, TOTAL_SLOTS);
+        // 输入总线默认每 tick 会把物品堆叠并塞到最前面的槽位，导致机器无法按行分开摆放
+        disableSort = true;
     }
 
     public MTEHatchLinePackBus(String aName, int aTier, int aSlots, String[] aDescription, ITexture[][][] aTextures) {
         super(aName, aTier, aSlots, aDescription, aTextures);
+        disableSort = true;
     }
 
     @Override
