@@ -10,9 +10,11 @@ import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.value.sync.StringSyncValue;
 import com.cleanroommc.modularui.widget.ParentWidget;
+import com.cleanroommc.modularui.widget.scroll.VerticalScrollData;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.FluidDisplayWidget;
 import com.cleanroommc.modularui.widgets.ItemDisplayWidget;
+import com.cleanroommc.modularui.widgets.ListWidget;
 import com.cleanroommc.modularui.widgets.PagedWidget;
 import com.cleanroommc.modularui.widgets.TextWidget;
 import com.cleanroommc.modularui.widgets.slot.ItemSlot;
@@ -52,6 +54,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private static final int BOARD_WIDTH = GLYPH_X + (MAX_ITEM_INPUTS + MAX_FLUID_INPUTS) * SLOT_SIZE;
 
     private final StringSyncValue[] recipeNameSync = new StringSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final StringSyncValue[] recipeKeySync = new StringSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
 
     public LinePackBusGui(MTEHatchLinePackBus hatch) {
         super(hatch);
@@ -74,6 +77,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             StringSyncValue keySync = new StringSyncValue(
                 () -> machine.moduleRecipeKey[index] == null ? "" : machine.moduleRecipeKey[index],
                 value -> machine.moduleRecipeKey[index] = value.isEmpty() ? null : value).allowC2S();
+            recipeKeySync[i] = keySync;
             syncManager.syncValue("gtlinepack_recipe_key_" + i, keySync);
         }
     }
@@ -83,26 +87,30 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         ParentWidget<?> content = super.createContentSection(panel, syncManager);
 
         int pageHeight = SHOWN_PER_PAGE * (BLOCK_HEIGHT + BLOCK_GAP);
-        int pages = (MTEHatchLinePackBus.MODULE_SLOTS + SHOWN_PER_PAGE - 1) / SHOWN_PER_PAGE;
+        int modulePages = (MTEHatchLinePackBus.MODULE_SLOTS + SHOWN_PER_PAGE - 1) / SHOWN_PER_PAGE;
 
         PagedWidget<?> pager = new PagedWidget<>();
         PagedWidget.Controller controller = new PagedWidget.Controller();
         pager.size(BOARD_WIDTH, pageHeight)
             .controller(controller)
-            .initialPage(Math.max(0, Math.min(pages - 1, machine.clientPage)))
+            .initialPage(Math.max(0, Math.min(modulePages + MTEHatchLinePackBus.MODULE_SLOTS - 1, machine.clientPage)))
             .onPageChange(page -> machine.clientPage = page);
 
-        for (int page = 0; page < pages; page++) {
+        // 前 modulePages 页：模块列表
+        for (int page = 0; page < modulePages; page++) {
             ParentWidget<?> pageWidget = new ParentWidget<>().size(BOARD_WIDTH, pageHeight);
             for (int row = 0; row < SHOWN_PER_PAGE; row++) {
                 int module = page * SHOWN_PER_PAGE + row;
                 if (module >= MTEHatchLinePackBus.MODULE_SLOTS) break;
-                ParentWidget<?> block = createModuleBlock(module);
-                block.left(0)
-                    .top(row * (BLOCK_HEIGHT + BLOCK_GAP));
-                pageWidget.child(block);
+                pageWidget.child(
+                    createModuleBlock(module, controller, modulePages).left(0)
+                        .top(row * (BLOCK_HEIGHT + BLOCK_GAP)));
             }
             pager.addPage(pageWidget);
+        }
+        // 后 10 页：每个模块一个配方选择页
+        for (int module = 0; module < MTEHatchLinePackBus.MODULE_SLOTS; module++) {
+            pager.addPage(createRecipePage(module, pageHeight, controller, modulePages));
         }
 
         ParentWidget<?> board = new ParentWidget<>().width(BOARD_WIDTH)
@@ -127,14 +135,14 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                         .height(SLOT_SIZE)
                         .textAlign(Alignment.Center)));
         board.child(
-            new TextWidget<>(IKey.dynamic(() -> "§e" + (machine.clientPage + 1) + "§7/" + pages)).width(40)
+            new TextWidget<>(IKey.dynamic(() -> pageLabel(modulePages))).width(120)
                 .height(SLOT_SIZE)
                 .left(SLOT_SIZE + 4)
                 .top(pageRowY)
                 .textAlign(Alignment.CenterLeft));
         board.child(
             new ButtonWidget<>().size(SLOT_SIZE, SLOT_SIZE)
-                .left(SLOT_SIZE + 48)
+                .left(SLOT_SIZE + 124)
                 .top(pageRowY)
                 .onMouseTapped(b -> {
                     controller.nextPage();
@@ -148,7 +156,101 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         return content.child(board);
     }
 
-    private ParentWidget<?> createModuleBlock(int index) {
+    private String pageLabel(int modulePages) {
+        int page = machine.clientPage;
+        if (page < modulePages) {
+            return "§e" + (page + 1) + "§7/" + modulePages;
+        }
+        return "§e模块 " + (page - modulePages + 1) + " 配方";
+    }
+
+    private ParentWidget<?> createRecipePage(int module, int pageHeight, PagedWidget.Controller controller,
+        int modulePages) {
+        ParentWidget<?> page = new ParentWidget<>().size(BOARD_WIDTH, pageHeight);
+
+        page.child(
+            new ButtonWidget<>().size(SLOT_SIZE, SLOT_SIZE)
+                .left(0)
+                .top(0)
+                .onMouseTapped(b -> {
+                    controller.setPage(modulePages - 1);
+                    return true;
+                })
+                .child(
+                    new TextWidget<>("§7←").width(SLOT_SIZE)
+                        .height(SLOT_SIZE)
+                        .textAlign(Alignment.Center)));
+        page.child(
+            new TextWidget<>(IKey.dynamic(() -> "§e模块 " + (module + 1) + " §7选中配方")).width(BOARD_WIDTH - 20)
+                .height(SLOT_SIZE)
+                .left(20)
+                .top(0)
+                .textAlign(Alignment.CenterLeft));
+
+        ListWidget list = new ListWidget();
+        list.scrollDirection(new VerticalScrollData())
+            .width(BOARD_WIDTH)
+            .height(pageHeight - SLOT_SIZE - 2)
+            .left(0)
+            .top(SLOT_SIZE + 2);
+
+        RecipeMap<?> map = recipeMapOf(module);
+        if (map != null) {
+            int index = 0;
+            for (GTRecipe recipe : map.getAllRecipes()) {
+                if (recipe.mHidden) continue;
+                if (index >= 80) break;
+                final int recipeIndex = index;
+                String label = describeRecipeShort(recipe);
+                final String key = map.unlocalizedName + "#" + recipeIndex;
+                list.child(
+                    new ButtonWidget<>().width(BOARD_WIDTH)
+                        .height(SLOT_SIZE)
+                        .onMouseTapped(b -> {
+                            recipeKeySync[module].setValue(key);
+                            recipeNameSync[module].setValue(label);
+                            controller.setPage(modulePages - 1);
+                            return true;
+                        })
+                        .child(
+                            new TextWidget<>("§7" + label).width(BOARD_WIDTH)
+                                .height(SLOT_SIZE)
+                                .textAlign(Alignment.CenterLeft)));
+                index++;
+            }
+            if (index == 0) {
+                list.child(
+                    new TextWidget<>("§8该机器配方池为空").width(BOARD_WIDTH)
+                        .height(SLOT_SIZE));
+            }
+        } else {
+            list.child(
+                new TextWidget<>("§8没有可用配方池（检查机器）").width(BOARD_WIDTH)
+                    .height(SLOT_SIZE));
+        }
+        page.child(list);
+        return page;
+    }
+
+    private String describeRecipeShort(GTRecipe recipe) {
+        String out = "空";
+        if (recipe.mOutputs != null) {
+            for (ItemStack stack : recipe.mOutputs) {
+                if (stack != null) {
+                    out = stack.getDisplayName();
+                    break;
+                }
+            }
+        }
+        StringBuilder sb = new StringBuilder(out);
+        sb.append(" §8")
+            .append(recipe.mEUt)
+            .append("EU/t");
+        String text = sb.toString();
+        return text.length() > 34 ? text.substring(0, 33) + "…" : text;
+    }
+
+    private ParentWidget<?> createModuleBlock(int index, PagedWidget.Controller controller, int modulePages) {
         ParentWidget<?> block = new ParentWidget<>().width(BOARD_WIDTH)
             .height(BLOCK_HEIGHT)
             .left(0)
@@ -215,7 +317,8 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 .left(0)
                 .top(SLOT_SIZE)
                 .onMouseTapped(button -> {
-                    machine.clientSelectedModule = machine.clientSelectedModule == index ? -1 : index;
+                    machine.clientSelectedModule = index;
+                    controller.setPage(modulePages + index);
                     return true;
                 })
                 .child(
@@ -237,6 +340,22 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         });
 
         return block;
+    }
+
+    private RecipeMap<?> recipeMapOf(int module) {
+        ItemStack stack = machine.getStackInSlot(module);
+        if (stack == null) return null;
+        try {
+            gregtech.api.interfaces.metatileentity.IMetaTileEntity mte = gregtech.common.blocks.ItemMachines
+                .getMetaTileEntity(stack);
+            if (mte instanceof gregtech.api.metatileentity.implementations.MTEBasicMachine basic) {
+                return basic.getRecipeMap();
+            }
+            if (mte instanceof gregtech.api.metatileentity.implementations.MTEMultiBlockBase multi) {
+                return multi.getRecipeMap();
+            }
+        } catch (Throwable ignored) {}
+        return null;
     }
 
     /** 行内流体图标。 */
