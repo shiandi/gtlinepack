@@ -111,6 +111,13 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
         }
     }
 
+    /** 机器槽每个只允许放 1 个物品（否则同类机器无法多行摆放）。 */
+    @Override
+    public int getSlotLimit(int slot) {
+        if (slot < MODULE_SLOTS) return 1;
+        return super.getSlotLimit(slot);
+    }
+
     public int moduleSlot(int index) {
         return index;
     }

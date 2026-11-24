@@ -11,6 +11,7 @@ import com.cleanroommc.modularui.value.sync.IntSyncValue;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.value.sync.StringSyncValue;
 import com.cleanroommc.modularui.widget.ParentWidget;
+import com.cleanroommc.modularui.widget.scroll.VerticalScrollData;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.ItemDisplayWidget;
 import com.cleanroommc.modularui.widgets.ListWidget;
@@ -83,7 +84,8 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
 
         @SuppressWarnings("rawtypes")
         ListWidget list = new ListWidget();
-        list.full();
+        list.scrollDirection(new VerticalScrollData())
+            .full();
         for (int i = 0; i < MTEHatchLinePackBus.MODULE_SLOTS; i++) {
             list.child(createModuleBlock(i));
         }
@@ -93,6 +95,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private Flow createModuleBlock(int index) {
         Flow block = Flow.column()
             .fullWidth()
+            .height(SLOT_SIZE * 2)
             .childPadding(0);
 
         // 第 1 行：机器 + 电压 + 配方池（放最后，占满剩余）
