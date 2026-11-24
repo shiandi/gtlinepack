@@ -84,8 +84,11 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
 
     @Override
     public ModularPanel buildUI(PosGuiData data, PanelSyncManager syncManager, UISettings uiSettings) {
+        com.gtlinepack.GTLinePack.LOG.info("[GTLinePack] 模块仓 buildUI 入口 (class={})", getClass().getName());
         try {
-            return new LinePackBusGui(this).build(data, syncManager, uiSettings);
+            ModularPanel panel = new LinePackBusGui(this).build(data, syncManager, uiSettings);
+            com.gtlinepack.GTLinePack.LOG.info("[GTLinePack] 模块仓 自绘 GUI 构建成功");
+            return panel;
         } catch (Throwable t) {
             com.gtlinepack.GTLinePack.LOG.error("GTLinePack: 模块仓 GUI 构建失败，回退到标准输入总线界面", t);
             return super.buildUI(data, syncManager, uiSettings);
