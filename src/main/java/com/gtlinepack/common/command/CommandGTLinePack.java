@@ -8,6 +8,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.ChatComponentText;
 
 import com.gtlinepack.common.machine.MTELinePackUnit;
+import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
 
 import gregtech.api.GregTechAPI;
 
@@ -23,18 +24,24 @@ public class CommandGTLinePack extends CommandBase {
 
     @Override
     public String getCommandUsage(ICommandSender sender) {
-        return "/gtlinepack give";
+        return "/gtlinepack give [controller|bus]";
     }
 
     @Override
     public void processCommand(ICommandSender sender, String[] args) {
-        if (args.length == 1 && "give".equals(args[0])) {
+        if (args.length >= 1 && "give".equals(args[0])) {
             EntityPlayerMP player = getCommandSenderAsPlayer(sender);
-            ItemStack stack = new ItemStack(GregTechAPI.sBlockMachines, 1, MTELinePackUnit.assignedId);
+            boolean bus = args.length >= 2 && "bus".equals(args[1]);
+            int id = bus ? MTEHatchLinePackBus.assignedId : MTELinePackUnit.assignedId;
+            if (id < 0) {
+                player.addChatMessage(new ChatComponentText("GTLinePack: 该机器未注册（ID 分配失败）"));
+                return;
+            }
+            ItemStack stack = new ItemStack(GregTechAPI.sBlockMachines, 1, id);
             if (!player.inventory.addItemStackToInventory(stack)) {
                 player.entityDropItem(stack, 0.5F);
             }
-            player.addChatMessage(new ChatComponentText("GTLinePack: 已发放产线装箱机控制器"));
+            player.addChatMessage(new ChatComponentText("GTLinePack: 已发放 " + (bus ? "模块仓" : "产线装箱机控制器")));
             return;
         }
         throw new WrongUsageException(getCommandUsage(sender));

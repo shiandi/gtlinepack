@@ -11,6 +11,7 @@ import java.util.function.ToLongFunction;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
@@ -54,6 +55,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     /** 供注册与 /give 使用的原型实例。 */
     public static MTELinePackUnit PROTOTYPE;
 
+    /** 模块仓：存放机器模块（M3c）。 */
+    public final java.util.ArrayList<MTEHatchLinePackBus> mModuleBuses = new java.util.ArrayList<>();
+
     private static final String STRUCTURE_PIECE_MAIN = "main";
     private static final int CASING_META = 0;
     private static final int HINT_CASING = 1;
@@ -67,7 +71,11 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         .addElement(
             'C',
             buildHatchAdder(MTELinePackUnit.class)
-                .atLeast(LinePackHatchElement.Energy, LinePackHatchElement.InputBus, LinePackHatchElement.OutputBus)
+                .atLeast(
+                    LinePackHatchElement.Energy,
+                    LinePackHatchElement.InputBus,
+                    LinePackHatchElement.OutputBus,
+                    LinePackHatchElement.ModuleBus)
                 .casingIndex(HINT_CASING)
                 .hint(HINT_CASING)
                 .buildAndChain(ofBlock(GregTechAPI.sBlockCasings2, CASING_META)))
@@ -105,7 +113,23 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     @Override
     public boolean checkMachine(IGregTechTileEntity aBaseMetaTileEntity, ItemStack aStack) {
         if (!checkPiece(STRUCTURE_PIECE_MAIN, 1, 1, 0)) return false;
-        return !mEnergyHatches.isEmpty();
+        return !mEnergyHatches.isEmpty() && !mModuleBuses.isEmpty();
+    }
+
+    @Override
+    public void clearHatches() {
+        super.clearHatches();
+        mModuleBuses.clear();
+    }
+
+    public boolean addModuleBusToMachineList(IGregTechTileEntity aTileEntity, int aBaseCasingIndex) {
+        if (aTileEntity == null) return false;
+        IMetaTileEntity mte = aTileEntity.getMetaTileEntity();
+        if (mte instanceof MTEHatchLinePackBus bus && !mModuleBuses.contains(bus)) {
+            bus.updateTexture(aBaseCasingIndex);
+            return mModuleBuses.add(bus);
+        }
+        return false;
     }
 
     /** M3b 还没有配方：直接返回空，等调度器接入后替换。 */
@@ -136,6 +160,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             .addEnergyHatch("Any casing", 1)
             .addInputBus("Any casing", 1)
             .addOutputBus("Any casing", 1)
+            .addMiscHatch("1+", "Module Bus", "Any casing", 1)
             .toolTipFinisher();
         return tt;
     }
@@ -159,7 +184,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         InputBus(MTEHatchInputBus.class, (m, te, casing) -> m.addInputBusToMachineList(te, casing),
             m -> m.mInputBusses.size()),
         OutputBus(MTEHatchOutputBus.class, (m, te, casing) -> m.addOutputBusToMachineList(te, casing),
-            m -> m.mOutputBusses.size());
+            m -> m.mOutputBusses.size()),
+        ModuleBus(MTEHatchLinePackBus.class, (m, te, casing) -> m.addModuleBusToMachineList(te, casing),
+            m -> m.mModuleBuses.size());
 
         private final Class<? extends IMetaTileEntity> mteClass;
         private final IGTHatchAdder<MTELinePackUnit> adder;

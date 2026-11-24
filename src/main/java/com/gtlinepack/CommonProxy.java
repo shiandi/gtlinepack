@@ -2,6 +2,7 @@ package com.gtlinepack;
 
 import com.gtlinepack.common.command.CommandGTLinePack;
 import com.gtlinepack.common.machine.MTELinePackUnit;
+import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
 
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
@@ -41,8 +42,17 @@ public class CommonProxy {
             MTELinePackUnit.assignedId = id;
             MTELinePackUnit.PROTOTYPE = new MTELinePackUnit(id, "gtlinepack.controller", "GT 产线装箱机");
             GTLinePack.LOG.info("GTLinePack controller registered with MetaTileEntity ID " + id);
+
+            int busId = findFreeMetaTileId();
+            if (busId >= 0) {
+                MTEHatchLinePackBus.assignedId = busId;
+                new MTEHatchLinePackBus(busId, "gtlinepack.module_bus", "模块仓");
+                GTLinePack.LOG.info("GTLinePack module bus registered with MetaTileEntity ID " + busId);
+            } else {
+                GTLinePack.LOG.error("找不到空闲 ID，模块仓未注册！");
+            }
         } catch (Throwable t) {
-            GTLinePack.LOG.error("GTLinePack 控制器注册失败", t);
+            GTLinePack.LOG.error("GTLinePack 机器注册失败", t);
         } finally {
             gregtech.api.GregTechAPI.sPostloadStarted = savedPostloadStarted;
         }
