@@ -36,14 +36,14 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
 
     private static final int ROW_HEIGHT = SLOT_SIZE;
     private static final int BLOCK_HEIGHT = SLOT_SIZE * 2;
-    private static final int BOARD_WIDTH = 140;
     private static final int TIER_X = 18;
     private static final int TIER_WIDTH = 30;
     private static final int GLYPH_X = 48;
-    private static final int MAX_ITEM_INPUTS = 3;
-    private static final int MAX_FLUID_INPUTS = 2;
-    private static final int MAX_ITEM_OUTPUTS = 3;
-    private static final int MAX_FLUID_OUTPUTS = 2;
+    private static final int MAX_ITEM_INPUTS = 9;
+    private static final int MAX_FLUID_INPUTS = 6;
+    private static final int MAX_ITEM_OUTPUTS = 9;
+    private static final int MAX_FLUID_OUTPUTS = 6;
+    private static final int BOARD_WIDTH = GLYPH_X + (MAX_ITEM_INPUTS + MAX_FLUID_INPUTS) * SLOT_SIZE;
 
     private final StringSyncValue[] recipeNameSync = new StringSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
 
@@ -304,7 +304,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     @Override
     protected int getBasePanelWidth() {
         // 紧凑：只比标准仓略宽
-        return super.getBasePanelWidth() + 4;
+        return super.getBasePanelWidth() + 160;
     }
 
     @Override
