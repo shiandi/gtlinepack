@@ -155,7 +155,15 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             int seen = 0;
             for (ItemStack stack : stacks) {
                 if (stack == null) continue;
-                if (seen == position) return stack;
+                if (seen == position) {
+                    // 不消耗输入在 GT 里 stackSize=0，ItemDisplayWidget 会按空堆叠跳过，克隆成 1 才显示
+                    if (stack.stackSize <= 0) {
+                        ItemStack copy = stack.copy();
+                        copy.stackSize = 1;
+                        return copy;
+                    }
+                    return stack;
+                }
                 seen++;
             }
             return null;
@@ -189,7 +197,13 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         if (stacks == null) return;
         for (ItemStack stack : stacks) {
             if (stack == null) continue;
-            tooltip.addFromItem(stack);
+            String amount;
+            if (stack.stackSize <= 0) {
+                amount = "§8×1（不消耗）";
+            } else {
+                amount = "§7×" + stack.stackSize;
+            }
+            tooltip.addLine("§f" + stack.getDisplayName() + " " + amount);
         }
     }
 
@@ -197,7 +211,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         if (stacks == null) return;
         for (FluidStack stack : stacks) {
             if (stack == null) continue;
-            tooltip.addFromFluid(stack);
+            tooltip.addLine("§b" + stack.getLocalizedName() + " §7" + stack.amount + "mB");
         }
     }
 
