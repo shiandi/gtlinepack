@@ -7,7 +7,6 @@ import net.minecraft.item.ItemStack;
 import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.utils.Alignment;
-import com.cleanroommc.modularui.value.DynamicValue;
 import com.cleanroommc.modularui.value.sync.IntSyncValue;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.value.sync.StringSyncValue;
@@ -208,7 +207,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         };
         return new ItemDisplayWidget().size(SLOT_SIZE, SLOT_SIZE)
             .displayAmount(true)
-            .item(new DynamicValue<>(supplier, stack -> {}));
+            .item(new NullableItemValue(supplier));
     }
 
     /** 从存储的 key（配方池 id#序号）在客户端解析出 GTRecipe。 */
