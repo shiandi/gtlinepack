@@ -34,10 +34,10 @@ import gregtech.common.gui.modularui.hatch.base.MTEHatchBaseGui;
 public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
 
     private static final int ROW_HEIGHT = SLOT_SIZE;
-    private static final int BOARD_WIDTH = 160;
+    private static final int BOARD_WIDTH = 172;
     private static final int TIER_X = 18;
-    private static final int TIER_WIDTH = 24;
-    private static final int GLYPH_X = 40;
+    private static final int TIER_WIDTH = 30;
+    private static final int GLYPH_X = 46;
     private static final int ARROW_X = GLYPH_X + 2 * SLOT_SIZE;
     private static final int OUT_X = ARROW_X + 10;
 
@@ -142,6 +142,18 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                         .textAlign(Alignment.Center)
                         .height(ROW_HEIGHT)));
 
+        // 悬浮整行都能看到配方（? 只是提示）
+        row.tooltipDynamic(tooltip -> {
+            appendRecipeTooltip(tooltip, index);
+            ItemStack stack = machine.getStackInSlot(index);
+            if (stack != null) {
+                MachineRecognition.Result result = MachineRecognition.validate(stack);
+                if (result.ok() && result.tier < 0) {
+                    tooltip.addLine("§7多方块等级由能源仓决定");
+                }
+            }
+        });
+
         return row;
     }
 
@@ -243,6 +255,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         if (stack == null) return "§8-";
         MachineRecognition.Result result = MachineRecognition.validate(stack);
         if (!result.ok()) return "§c!";
+        if (result.tier < 0) return "§8能源";
         return "§e" + result.tierName();
     }
 
