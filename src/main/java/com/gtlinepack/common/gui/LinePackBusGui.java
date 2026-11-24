@@ -182,7 +182,11 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         };
         return new ItemDisplayWidget().size(SLOT_SIZE, SLOT_SIZE)
             .displayAmount(true)
-            .item(new NullableItemValue(supplier));
+            .item(new NullableItemValue(supplier))
+            .tooltipDynamic(tooltip -> {
+                ItemStack shown = supplier.get();
+                if (shown != null) tooltip.addFromItem(shown);
+            });
     }
 
     /** 悬浮提示：配方输入（物品/流体）→ 输出（物品/流体）。 */
