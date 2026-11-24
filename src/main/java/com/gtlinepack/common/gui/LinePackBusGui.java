@@ -248,11 +248,12 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
 
     @Override
     protected int getBasePanelWidth() {
-        return super.getBasePanelWidth() + 120;
+        return super.getBasePanelWidth() + 110;
     }
 
     @Override
     protected int getBasePanelHeight() {
-        return super.getBasePanelHeight() * 3;
+        // 只比标准仓高一点，模块块在滚动列表里翻，绝不超出屏幕
+        return super.getBasePanelHeight() + 60;
     }
 }
