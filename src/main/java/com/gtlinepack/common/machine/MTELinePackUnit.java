@@ -112,8 +112,19 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     @Override
     public boolean checkMachine(IGregTechTileEntity aBaseMetaTileEntity, ItemStack aStack) {
-        if (!checkPiece(STRUCTURE_PIECE_MAIN, 1, 1, 0)) return false;
-        return !mEnergyHatches.isEmpty() && !mModuleBuses.isEmpty();
+        boolean piece = checkPiece(STRUCTURE_PIECE_MAIN, 1, 1, 0);
+        boolean ok = piece && !mEnergyHatches.isEmpty() && !mModuleBuses.isEmpty();
+        com.gtlinepack.GTLinePack.LOG.info(
+            "[GTLinePack] checkMachine @ {}x{}y{}z: piece={} energy={} moduleBus={} inputBus={} outputBus={}",
+            aBaseMetaTileEntity.getXCoord(),
+            aBaseMetaTileEntity.getYCoord(),
+            aBaseMetaTileEntity.getZCoord(),
+            piece,
+            mEnergyHatches.size(),
+            mModuleBuses.size(),
+            mInputBusses.size(),
+            mOutputBusses.size());
+        return ok;
     }
 
     @Override
