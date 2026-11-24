@@ -6,6 +6,11 @@ import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.cleanroommc.modularui.factory.PosGuiData;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.UISettings;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.gtlinepack.common.gui.LinePackBusGui;
 import com.gtlinepack.common.machine.MachineRecognition;
 
 import gregtech.api.interfaces.ITexture;
@@ -32,6 +37,11 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
 
     public MTEHatchLinePackBus(String aName, int aTier, int aSlots, String[] aDescription, ITexture[][][] aTextures) {
         super(aName, aTier, aSlots, aDescription, aTextures);
+    }
+
+    @Override
+    public ModularPanel buildUI(PosGuiData data, PanelSyncManager syncManager, UISettings uiSettings) {
+        return new LinePackBusGui(this).build(data, syncManager, uiSettings);
     }
 
     @Override
