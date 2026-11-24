@@ -29,11 +29,9 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
 
     /** 模块（机器）槽位数。 */
     public static final int MODULE_SLOTS = 8;
-    /** 每模块：机器槽 + 2 个"不消耗输入"槽（虚拟电路板改为数值选择器，不占物品槽）。 */
-    public static final int AUX1_OFFSET = MODULE_SLOTS;
-    public static final int AUX2_OFFSET = MODULE_SLOTS * 2;
-    /** 固定 32 槽（24 使用 + 8 保留），避免以后改槽位数导致旧存档里的仓加载失败。 */
-    public static final int USED_SLOTS = MODULE_SLOTS * 3;
+    /** A 方案：不消耗输入由调度器从输入总线自动匹配，模块仓不再需要辅助物品槽。 */
+    public static final int USED_SLOTS = MODULE_SLOTS;
+    /** 固定 32 槽（只用前 8 个机器槽，其余保留），避免改槽位数导致旧存档里的仓加载失败。 */
     public static final int TOTAL_SLOTS = 32;
     /** 由注册时动态分配。 */
     public static int assignedId = -1;
@@ -120,14 +118,6 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
 
     public int moduleSlot(int index) {
         return index;
-    }
-
-    public int aux1Slot(int index) {
-        return AUX1_OFFSET + index;
-    }
-
-    public int aux2Slot(int index) {
-        return AUX2_OFFSET + index;
     }
 
     @Override

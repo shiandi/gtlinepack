@@ -11,12 +11,9 @@ import com.cleanroommc.modularui.value.sync.IntSyncValue;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.value.sync.StringSyncValue;
 import com.cleanroommc.modularui.widget.ParentWidget;
-import com.cleanroommc.modularui.widget.scroll.VerticalScrollData;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.ItemDisplayWidget;
-import com.cleanroommc.modularui.widgets.ListWidget;
 import com.cleanroommc.modularui.widgets.TextWidget;
-import com.cleanroommc.modularui.widgets.layout.Flow;
 import com.cleanroommc.modularui.widgets.slot.ItemSlot;
 import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import com.gtlinepack.common.machine.MachineRecognition;
@@ -28,21 +25,29 @@ import gregtech.common.gui.modularui.hatch.base.MTEHatchBaseGui;
 import gregtech.common.items.ItemIntegratedCircuit;
 
 /**
- * 模块仓 GUI：一个模块两行，整体放在滚动列表里（固定面板高度，不往下无限加高）：
+ * 模块仓 GUI：每个模块固定两行，用绝对坐标摆放（不用 Flow 嵌套，避免布局错乱）。
  * 
  * <pre>
- * 第 1 行：[机器槽] [电压] [配方池 / 机器标识]
- * 第 2 行：[虚拟电路板] [不消耗输入1] [不消耗输入2] [选] [配方摘要]
+ * 第 1 行： [机器槽] [电压] [配方池]
+ * 第 2 行： [电路号] [选] [配方预览：输入物品 → 输出物品]
  * </pre>
  * 
- * 文本过长的会截断，避免超出面板。
+ * 不消耗输入（模具/电路）不再占模块槽，由调度器从输入总线自动匹配、不消耗（方案 A）。
  */
 public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
 
-    private static final int TIER_WIDTH = 32;
-    private static final int SELECT_WIDTH = 22;
-    private static final int POOL_MAX_CHARS = 22;
-    private static final int RECIPE_MAX_CHARS = 30;
+    private static final int BLOCK_HEIGHT = SLOT_SIZE * 2;
+    private static final int BOARD_WIDTH = 240;
+    private static final int TIER_X = 20;
+    private static final int TIER_WIDTH = 30;
+    private static final int POOL_X = 52;
+    private static final int CIRCUIT_X = 0;
+    private static final int SELECT_X = 20;
+    private static final int PREVIEW_X = 44;
+    private static final int ARROW_WIDTH = 10;
+    private static final int MAX_INPUTS = 3;
+    private static final int MAX_OUTPUTS = 2;
+    private static final int POOL_MAX_CHARS = 26;
 
     private final StringSyncValue[] recipeNameSync = new StringSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
     private final IntSyncValue[] circuitSync = new IntSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
@@ -55,15 +60,15 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     protected void registerSyncValues(PanelSyncManager syncManager) {
         super.registerSyncValues(syncManager);
         syncManager.registerSlotGroup("gtlinepack_modules", 1);
-        syncManager.registerSlotGroup("gtlinepack_aux", 2);
 
         for (int i = 0; i < MTEHatchLinePackBus.MODULE_SLOTS; i++) {
             final int index = i;
-            StringSyncValue sync = new StringSyncValue(
+
+            StringSyncValue nameSync = new StringSyncValue(
                 () -> machine.moduleRecipeName[index],
                 value -> machine.moduleRecipeName[index] = value).allowC2S();
-            recipeNameSync[i] = sync;
-            syncManager.syncValue("gtlinepack_recipe_" + i, sync);
+            recipeNameSync[i] = nameSync;
+            syncManager.syncValue("gtlinepack_recipe_" + i, nameSync);
 
             StringSyncValue keySync = new StringSyncValue(
                 () -> machine.moduleRecipeKey[index] == null ? "" : machine.moduleRecipeKey[index],
@@ -82,50 +87,52 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     protected ParentWidget<?> createContentSection(ModularPanel panel, PanelSyncManager syncManager) {
         ParentWidget<?> content = super.createContentSection(panel, syncManager);
 
-        @SuppressWarnings("rawtypes")
-        ListWidget list = new ListWidget();
-        list.scrollDirection(new VerticalScrollData())
-            .full();
+        ParentWidget<?> board = new ParentWidget<>().width(BOARD_WIDTH)
+            .height(MTEHatchLinePackBus.MODULE_SLOTS * BLOCK_HEIGHT)
+            .left(0)
+            .top(0);
+
         for (int i = 0; i < MTEHatchLinePackBus.MODULE_SLOTS; i++) {
-            list.child(createModuleBlock(i));
+            board.child(createModuleBlock(i));
         }
-        return content.child(list);
+
+        return content.child(board);
     }
 
-    private Flow createModuleBlock(int index) {
-        Flow block = Flow.column()
-            .fullWidth()
-            .height(SLOT_SIZE * 2)
-            .childPadding(0);
+    private ParentWidget<?> createModuleBlock(int index) {
+        ParentWidget<?> block = new ParentWidget<>().width(BOARD_WIDTH)
+            .height(BLOCK_HEIGHT)
+            .left(0)
+            .top(index * BLOCK_HEIGHT);
 
-        // 第 1 行：机器 + 电压 + 配方池（放最后，占满剩余）
-        Flow line1 = Flow.row()
-            .fullWidth()
-            .height(SLOT_SIZE);
-        line1.child(
-            new ItemSlot().size(SLOT_SIZE)
+        // 第 1 行
+        block.child(
+            new ItemSlot().size(SLOT_SIZE, SLOT_SIZE)
+                .left(0)
+                .top(0)
                 .slot(new ModularSlot(machine.inventoryHandler, index).slotGroup("gtlinepack_modules")));
-        line1.child(
+        block.child(
             new TextWidget<>(IKey.dynamic(() -> tierText(index))).width(TIER_WIDTH)
                 .height(SLOT_SIZE)
+                .left(TIER_X)
+                .top(0)
                 .textAlign(Alignment.CenterLeft));
-        line1.child(
-            new TextWidget<>(IKey.dynamic(() -> poolText(index))).widthRel(1f)
+        block.child(
+            new TextWidget<>(IKey.dynamic(() -> poolText(index))).width(BOARD_WIDTH - POOL_X)
                 .height(SLOT_SIZE)
+                .left(POOL_X)
+                .top(0)
                 .textAlign(Alignment.CenterLeft));
 
-        // 第 2 行：电路板 + 两个不消耗输入 + 选 + 配方（放最后）
-        Flow line2 = Flow.row()
-            .fullWidth()
-            .height(SLOT_SIZE);
-        // 虚拟电路板：数值选择器（左键 +1，右键 -1），不占物品槽
-        line2.child(
+        // 第 2 行：电路号 + 选 + 配方物品预览
+        block.child(
             new ButtonWidget<>().size(SLOT_SIZE, SLOT_SIZE)
+                .left(CIRCUIT_X)
+                .top(SLOT_SIZE)
                 .onMouseTapped(button -> {
                     int step = button == 1 ? -1 : 1;
                     int max = ItemIntegratedCircuit.MAX_CIRCUIT_NUMBER;
-                    int current = machine.moduleCircuit[index];
-                    int next = current + step;
+                    int next = machine.moduleCircuit[index] + step;
                     if (next > max) next = 0;
                     if (next < 0) next = max;
                     circuitSync[index].setValue(next);
@@ -134,19 +141,10 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 .child(
                     new TextWidget<>(IKey.dynamic(() -> circuitText(index))).textAlign(Alignment.Center)
                         .height(SLOT_SIZE)));
-        // 两个"不消耗输入"槽
-        line2.child(
-            new ItemSlot().size(SLOT_SIZE)
-                .slot(
-                    new ModularSlot(machine.inventoryHandler, MTEHatchLinePackBus.AUX1_OFFSET + index)
-                        .slotGroup("gtlinepack_aux")));
-        line2.child(
-            new ItemSlot().size(SLOT_SIZE)
-                .slot(
-                    new ModularSlot(machine.inventoryHandler, MTEHatchLinePackBus.AUX2_OFFSET + index)
-                        .slotGroup("gtlinepack_aux")));
-        line2.child(
-            new ButtonWidget<>().size(SELECT_WIDTH, SLOT_SIZE)
+        block.child(
+            new ButtonWidget<>().size(SLOT_SIZE, SLOT_SIZE)
+                .left(SELECT_X)
+                .top(SLOT_SIZE)
                 .onMouseTapped(button -> {
                     machine.clientSelectedModule = index;
                     return true;
@@ -155,43 +153,29 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     new TextWidget<>(IKey.dynamic(() -> machine.clientSelectedModule == index ? "§e✓" : "§7选"))
                         .textAlign(Alignment.Center)
                         .height(SLOT_SIZE)));
-        // 配方预览：输入物品（最多 3）→ 输出物品（最多 2）
-        Flow preview = Flow.row()
-            .coverChildren()
-            .childPadding(0);
-        for (int k = 0; k < 3; k++) {
-            final int inputIndex = k;
-            preview.child(recipeItem(index, true, inputIndex));
+
+        int x = PREVIEW_X;
+        for (int k = 0; k < MAX_INPUTS; k++) {
+            block.child(
+                recipeItem(index, true, k).left(x)
+                    .top(SLOT_SIZE));
+            x += SLOT_SIZE;
         }
-        preview.child(
-            new TextWidget<>("§7→").width(10)
+        block.child(
+            new TextWidget<>("§7→").width(ARROW_WIDTH)
                 .height(SLOT_SIZE)
+                .left(x)
+                .top(SLOT_SIZE)
                 .textAlign(Alignment.Center));
-        for (int k = 0; k < 2; k++) {
-            final int outputIndex = k;
-            preview.child(recipeItem(index, false, outputIndex));
+        x += ARROW_WIDTH;
+        for (int k = 0; k < MAX_OUTPUTS; k++) {
+            block.child(
+                recipeItem(index, false, k).left(x)
+                    .top(SLOT_SIZE));
+            x += SLOT_SIZE;
         }
-        line2.child(preview);
 
-        block.child(line1);
-        block.child(line2);
         return block;
-    }
-
-    private String tierText(int index) {
-        ItemStack stack = machine.getStackInSlot(index);
-        if (stack == null) return "§8-";
-        MachineRecognition.Result result = MachineRecognition.validate(stack);
-        if (!result.ok()) return "§c!";
-        return "§e" + result.tierName();
-    }
-
-    private String poolText(int index) {
-        ItemStack stack = machine.getStackInSlot(index);
-        if (stack == null) return "§8空槽";
-        MachineRecognition.Result result = MachineRecognition.validate(stack);
-        if (!result.ok()) return "§c" + truncate(result.reason(), POOL_MAX_CHARS);
-        return "§f" + truncate(result.identifier, POOL_MAX_CHARS);
     }
 
     private ItemDisplayWidget recipeItem(int module, boolean input, int position) {
@@ -213,21 +197,19 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             .item(new NullableItemValue(supplier));
     }
 
-    /** 从存储的 key（配方池 id#序号）在客户端解析出 GTRecipe。 */
     private GTRecipe resolveRecipe(int module) {
         String key = machine.moduleRecipeKey[module];
         if (key == null) return null;
         int split = key.lastIndexOf('#');
         if (split <= 0) return null;
-        String mapId = key.substring(0, split);
+        RecipeMap<?> map = RecipeMap.ALL_RECIPE_MAPS.get(key.substring(0, split));
+        if (map == null) return null;
         int wanted;
         try {
             wanted = Integer.parseInt(key.substring(split + 1));
         } catch (NumberFormatException e) {
             return null;
         }
-        RecipeMap<?> map = RecipeMap.ALL_RECIPE_MAPS.get(mapId);
-        if (map == null) return null;
         int index = 0;
         for (GTRecipe recipe : map.getAllRecipes()) {
             if (recipe.mHidden) continue;
@@ -237,10 +219,25 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         return null;
     }
 
+    private String tierText(int index) {
+        ItemStack stack = machine.getStackInSlot(index);
+        if (stack == null) return "§8-";
+        MachineRecognition.Result result = MachineRecognition.validate(stack);
+        if (!result.ok()) return "§c!";
+        return "§e" + result.tierName();
+    }
+
+    private String poolText(int index) {
+        ItemStack stack = machine.getStackInSlot(index);
+        if (stack == null) return "§8空槽";
+        MachineRecognition.Result result = MachineRecognition.validate(stack);
+        if (!result.ok()) return "§c" + truncate(result.reason(), POOL_MAX_CHARS);
+        return "§f" + truncate(result.identifier, POOL_MAX_CHARS);
+    }
+
     private String circuitText(int index) {
         int circuit = machine.moduleCircuit[index];
-        if (circuit <= 0) return "§8-";
-        return "§e" + circuit;
+        return circuit <= 0 ? "§8-" : "§e" + circuit;
     }
 
     private static String truncate(String text, int max) {
@@ -251,12 +248,12 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
 
     @Override
     protected int getBasePanelWidth() {
-        return super.getBasePanelWidth() + 110;
+        return super.getBasePanelWidth() + 64;
     }
 
     @Override
     protected int getBasePanelHeight() {
-        // 只比标准仓高一点，模块块在滚动列表里翻，绝不超出屏幕
-        return super.getBasePanelHeight() + 60;
+        // 8 行 × 36px 内容 + 玩家物品栏(80) + 边框
+        return MTEHatchLinePackBus.MODULE_SLOTS * BLOCK_HEIGHT + 100;
     }
 }
