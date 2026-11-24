@@ -99,6 +99,22 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
             return panel;
         } catch (Throwable t) {
             com.gtlinepack.GTLinePack.LOG.error("GTLinePack: 模块仓 GUI 构建失败，回退到标准输入总线界面", t);
+            try {
+                if (data.getPlayer() != null && data.getPlayer().worldObj.isRemote) {
+                    StringBuilder sb = new StringBuilder("[GTLinePack-DIAG] 自绘失败: " + t);
+                    StackTraceElement[] st = t.getStackTrace();
+                    for (int i = 0; i < Math.min(4, st.length); i++) {
+                        sb.append(" @ ")
+                            .append(st[i].getClassName())
+                            .append('.')
+                            .append(st[i].getMethodName())
+                            .append(':')
+                            .append(st[i].getLineNumber());
+                    }
+                    data.getPlayer()
+                        .addChatMessage(new ChatComponentText(sb.toString()));
+                }
+            } catch (Throwable ignored) {}
             return super.buildUI(data, syncManager, uiSettings);
         }
     }
