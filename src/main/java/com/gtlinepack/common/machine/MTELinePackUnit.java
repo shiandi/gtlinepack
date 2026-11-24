@@ -73,9 +73,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             buildHatchAdder(MTELinePackUnit.class)
                 .atLeast(
                     LinePackHatchElement.Energy,
+                    LinePackHatchElement.ModuleBus,
                     LinePackHatchElement.InputBus,
-                    LinePackHatchElement.OutputBus,
-                    LinePackHatchElement.ModuleBus)
+                    LinePackHatchElement.OutputBus)
                 .casingIndex(HINT_CASING)
                 .hint(HINT_CASING)
                 .buildAndChain(ofBlock(GregTechAPI.sBlockCasings2, CASING_META)))
@@ -156,7 +156,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             .addInfo("当前为骨架版本：可以放置、成型、开界面。")
             .beginStructureBlock(3, 3, 3, false)
             .addController("Front center")
-            .addCasingInfoMin("Solid Steel Machine Casing", 24, false)
+            .addCasingInfoMin("Solid Steel Machine Casing", 23, false)
             .addEnergyHatch("Any casing", 1)
             .addInputBus("Any casing", 1)
             .addOutputBus("Any casing", 1)
@@ -181,8 +181,11 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
         Energy(MTEHatchEnergy.class, (m, te, casing) -> m.addEnergyInputToMachineList(te, casing),
             m -> m.mEnergyHatches.size()),
-        InputBus(MTEHatchInputBus.class, (m, te, casing) -> m.addInputBusToMachineList(te, casing),
-            m -> m.mInputBusses.size()),
+        InputBus(MTEHatchInputBus.class, (m, te, casing) -> {
+            // 模块仓继承自输入总线，必须排除，否则会被当成普通输入仓（结构因此判不完整）
+            if (te != null && te.getMetaTileEntity() instanceof MTEHatchLinePackBus) return false;
+            return m.addInputBusToMachineList(te, casing);
+        }, m -> m.mInputBusses.size()),
         OutputBus(MTEHatchOutputBus.class, (m, te, casing) -> m.addOutputBusToMachineList(te, casing),
             m -> m.mOutputBusses.size()),
         ModuleBus(MTEHatchLinePackBus.class, (m, te, casing) -> m.addModuleBusToMachineList(te, casing),

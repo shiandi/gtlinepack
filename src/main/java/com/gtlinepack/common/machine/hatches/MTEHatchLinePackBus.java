@@ -84,7 +84,12 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
 
     @Override
     public ModularPanel buildUI(PosGuiData data, PanelSyncManager syncManager, UISettings uiSettings) {
-        return new LinePackBusGui(this).build(data, syncManager, uiSettings);
+        try {
+            return new LinePackBusGui(this).build(data, syncManager, uiSettings);
+        } catch (Throwable t) {
+            com.gtlinepack.GTLinePack.LOG.error("GTLinePack: 模块仓 GUI 构建失败，回退到标准输入总线界面", t);
+            return super.buildUI(data, syncManager, uiSettings);
+        }
     }
 
     public int moduleSlot(int index) {
@@ -129,8 +134,9 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     @Override
     public boolean allowPutStack(IGregTechTileEntity aBaseMetaTileEntity, int aIndex, ForgeDirection side,
         ItemStack aStack) {
-        return MachineRecognition.validate(aStack)
+        if (aIndex < MODULE_SLOTS) return MachineRecognition.validate(aStack)
             .ok();
+        return aIndex < USED_SLOTS;
     }
 
     @Override
