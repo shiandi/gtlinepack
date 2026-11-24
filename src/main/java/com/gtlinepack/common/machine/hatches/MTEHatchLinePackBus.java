@@ -134,13 +134,6 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     }
 
     @Override
-    public void openGui(EntityPlayer player) {
-        player.addChatMessage(
-            new ChatComponentText("[GTLinePack-DIAG] openGui on " + (player.worldObj.isRemote ? "CLIENT" : "SERVER")));
-        super.openGui(player);
-    }
-
-    @Override
     public boolean onRightclick(IGregTechTileEntity aBaseMetaTileEntity, EntityPlayer aPlayer) {
         if (!aBaseMetaTileEntity.isClientSide()) {
             ItemStack held = aPlayer.getHeldItem();
