@@ -1,14 +1,18 @@
 package com.gtlinepack.common.gui;
 
+import java.util.function.Supplier;
+
 import net.minecraft.item.ItemStack;
 
 import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.utils.Alignment;
+import com.cleanroommc.modularui.value.DynamicValue;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.value.sync.StringSyncValue;
 import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
+import com.cleanroommc.modularui.widgets.ItemDisplayWidget;
 import com.cleanroommc.modularui.widgets.ListWidget;
 import com.cleanroommc.modularui.widgets.TextWidget;
 import com.cleanroommc.modularui.widgets.layout.Flow;
@@ -17,6 +21,8 @@ import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import com.gtlinepack.common.machine.MachineRecognition;
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
 
+import gregtech.api.recipe.RecipeMap;
+import gregtech.api.util.GTRecipe;
 import gregtech.common.gui.modularui.hatch.base.MTEHatchBaseGui;
 
 /**
@@ -56,6 +62,11 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 value -> machine.moduleRecipeName[index] = value).allowC2S();
             recipeNameSync[i] = sync;
             syncManager.syncValue("gtlinepack_recipe_" + i, sync);
+
+            StringSyncValue keySync = new StringSyncValue(
+                () -> machine.moduleRecipeKey[index] == null ? "" : machine.moduleRecipeKey[index],
+                value -> machine.moduleRecipeKey[index] = value.isEmpty() ? null : value).allowC2S();
+            syncManager.syncValue("gtlinepack_recipe_key_" + i, keySync);
         }
     }
 
@@ -122,10 +133,23 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     new TextWidget<>(IKey.dynamic(() -> machine.clientSelectedModule == index ? "§e✓" : "§7选"))
                         .textAlign(Alignment.Center)
                         .height(SLOT_SIZE)));
-        line2.child(
-            new TextWidget<>(IKey.dynamic(() -> recipeText(index))).widthRel(1f)
+        // 配方预览：输入物品（最多 3）→ 输出物品（最多 2）
+        Flow preview = Flow.row()
+            .coverChildren()
+            .childPadding(0);
+        for (int k = 0; k < 3; k++) {
+            final int inputIndex = k;
+            preview.child(recipeItem(index, true, inputIndex));
+        }
+        preview.child(
+            new TextWidget<>("§7→").width(10)
                 .height(SLOT_SIZE)
-                .textAlign(Alignment.CenterLeft));
+                .textAlign(Alignment.Center));
+        for (int k = 0; k < 2; k++) {
+            final int outputIndex = k;
+            preview.child(recipeItem(index, false, outputIndex));
+        }
+        line2.child(preview);
 
         block.child(line1);
         block.child(line2);
@@ -148,14 +172,47 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         return "§f" + truncate(result.identifier, POOL_MAX_CHARS);
     }
 
-    private String recipeText(int index) {
-        if (machine.getStackInSlot(index) == null) return "§8配方：-";
-        String name = machine.moduleRecipeName[index];
-        if (name != null && !name.isEmpty()) return "§a" + truncate(name, RECIPE_MAX_CHARS);
-        if (machine.clientSelectedModule == index) {
-            return "§e已选中，配方未指定";
+    private ItemDisplayWidget recipeItem(int module, boolean input, int position) {
+        Supplier<ItemStack> supplier = () -> {
+            GTRecipe recipe = resolveRecipe(module);
+            if (recipe == null) return null;
+            ItemStack[] stacks = input ? recipe.mInputs : recipe.mOutputs;
+            if (stacks == null) return null;
+            int seen = 0;
+            for (ItemStack stack : stacks) {
+                if (stack == null) continue;
+                if (seen == position) return stack;
+                seen++;
+            }
+            return null;
+        };
+        return new ItemDisplayWidget().size(SLOT_SIZE, SLOT_SIZE)
+            .displayAmount(true)
+            .item(new DynamicValue<>(supplier, stack -> {}));
+    }
+
+    /** 从存储的 key（配方池 id#序号）在客户端解析出 GTRecipe。 */
+    private GTRecipe resolveRecipe(int module) {
+        String key = machine.moduleRecipeKey[module];
+        if (key == null) return null;
+        int split = key.lastIndexOf('#');
+        if (split <= 0) return null;
+        String mapId = key.substring(0, split);
+        int wanted;
+        try {
+            wanted = Integer.parseInt(key.substring(split + 1));
+        } catch (NumberFormatException e) {
+            return null;
         }
-        return "§8未指定配方";
+        RecipeMap<?> map = RecipeMap.ALL_RECIPE_MAPS.get(mapId);
+        if (map == null) return null;
+        int index = 0;
+        for (GTRecipe recipe : map.getAllRecipes()) {
+            if (recipe.mHidden) continue;
+            if (index == wanted) return recipe;
+            index++;
+        }
+        return null;
     }
 
     private static String truncate(String text, int max) {
@@ -166,6 +223,11 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
 
     @Override
     protected int getBasePanelWidth() {
-        return super.getBasePanelWidth() + 80;
+        return super.getBasePanelWidth() + 120;
+    }
+
+    @Override
+    protected int getBasePanelHeight() {
+        return super.getBasePanelHeight() * 3;
     }
 }
