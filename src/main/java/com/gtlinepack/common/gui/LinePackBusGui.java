@@ -11,6 +11,7 @@ import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.value.sync.StringSyncValue;
 import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
+import com.cleanroommc.modularui.widgets.FluidDisplayWidget;
 import com.cleanroommc.modularui.widgets.ItemDisplayWidget;
 import com.cleanroommc.modularui.widgets.TextWidget;
 import com.cleanroommc.modularui.widgets.slot.ItemSlot;
@@ -34,12 +35,15 @@ import gregtech.common.gui.modularui.hatch.base.MTEHatchBaseGui;
 public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
 
     private static final int ROW_HEIGHT = SLOT_SIZE;
-    private static final int BOARD_WIDTH = 172;
+    private static final int BLOCK_HEIGHT = SLOT_SIZE * 2;
+    private static final int BOARD_WIDTH = 140;
     private static final int TIER_X = 18;
     private static final int TIER_WIDTH = 30;
-    private static final int GLYPH_X = 46;
-    private static final int ARROW_X = GLYPH_X + 2 * SLOT_SIZE;
-    private static final int OUT_X = ARROW_X + 10;
+    private static final int GLYPH_X = 48;
+    private static final int MAX_ITEM_INPUTS = 3;
+    private static final int MAX_FLUID_INPUTS = 2;
+    private static final int MAX_ITEM_OUTPUTS = 3;
+    private static final int MAX_FLUID_OUTPUTS = 2;
 
     private final StringSyncValue[] recipeNameSync = new StringSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
 
@@ -73,66 +77,70 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         ParentWidget<?> content = super.createContentSection(panel, syncManager);
 
         ParentWidget<?> board = new ParentWidget<>().width(BOARD_WIDTH)
-            .height(MTEHatchLinePackBus.MODULE_SLOTS * ROW_HEIGHT)
+            .height(MTEHatchLinePackBus.MODULE_SLOTS * BLOCK_HEIGHT)
             .left(0)
             .top(0);
 
         for (int i = 0; i < MTEHatchLinePackBus.MODULE_SLOTS; i++) {
-            board.child(createModuleRow(i));
+            board.child(createModuleBlock(i));
         }
         return content.child(board);
     }
 
-    private ParentWidget<?> createModuleRow(int index) {
-        ParentWidget<?> row = new ParentWidget<>().width(BOARD_WIDTH)
-            .height(ROW_HEIGHT)
+    private ParentWidget<?> createModuleBlock(int index) {
+        ParentWidget<?> block = new ParentWidget<>().width(BOARD_WIDTH)
+            .height(BLOCK_HEIGHT)
             .left(0)
-            .top(index * ROW_HEIGHT);
+            .top(index * BLOCK_HEIGHT);
 
-        // 机器槽
-        row.child(
+        // 第 1 行：机器槽 + 等级
+        block.child(
             new ItemSlot().size(SLOT_SIZE, SLOT_SIZE)
                 .left(0)
                 .top(0)
                 .slot(new ModularSlot(machine.inventoryHandler, index).slotGroup("gtlinepack_modules")));
-        // 电压
-        row.child(
+        block.child(
             new TextWidget<>(IKey.dynamic(() -> tierText(index))).width(TIER_WIDTH)
                 .height(ROW_HEIGHT)
                 .left(TIER_X)
                 .top(0)
                 .textAlign(Alignment.CenterLeft));
-        // NEI 风格：输入图标×2 → 输出图标×2
-        for (int k = 0; k < 2; k++) {
-            row.child(
-                itemWidget(index, true, k).left(GLYPH_X + k * SLOT_SIZE)
+
+        // 第 1 行：输入物品 + 输入流体
+        int x = GLYPH_X;
+        for (int k = 0; k < MAX_ITEM_INPUTS; k++) {
+            block.child(
+                itemWidget(index, true, k).left(x)
                     .top(0));
+            x += SLOT_SIZE;
         }
-        row.child(
-            new TextWidget<>("§7→").width(10)
-                .height(ROW_HEIGHT)
-                .left(ARROW_X)
-                .top(0)
-                .textAlign(Alignment.Center));
-        for (int k = 0; k < 2; k++) {
-            row.child(
-                itemWidget(index, false, k).left(OUT_X + k * SLOT_SIZE)
+        for (int k = 0; k < MAX_FLUID_INPUTS; k++) {
+            block.child(
+                fluidWidget(index, true, k).left(x)
                     .top(0));
+            x += SLOT_SIZE;
         }
-        // 配方信息（悬浮显示物品/流体）
-        row.child(
-            new ButtonWidget<>().size(SLOT_SIZE, SLOT_SIZE)
-                .left(BOARD_WIDTH - 2 * SLOT_SIZE)
-                .top(0)
-                .child(
-                    new TextWidget<>("§b?").textAlign(Alignment.Center)
-                        .height(ROW_HEIGHT))
-                .tooltipDynamic(tooltip -> appendRecipeTooltip(tooltip, index)));
+
+        // 第 2 行：输出物品 + 输出流体
+        x = GLYPH_X;
+        for (int k = 0; k < MAX_ITEM_OUTPUTS; k++) {
+            block.child(
+                itemWidget(index, false, k).left(x)
+                    .top(SLOT_SIZE));
+            x += SLOT_SIZE;
+        }
+        for (int k = 0; k < MAX_FLUID_OUTPUTS; k++) {
+            block.child(
+                fluidWidget(index, false, k).left(x)
+                    .top(SLOT_SIZE));
+            x += SLOT_SIZE;
+        }
+
         // 选中
-        row.child(
+        block.child(
             new ButtonWidget<>().size(SLOT_SIZE, SLOT_SIZE)
-                .left(BOARD_WIDTH - SLOT_SIZE)
-                .top(0)
+                .left(0)
+                .top(SLOT_SIZE)
                 .onMouseTapped(button -> {
                     machine.clientSelectedModule = index;
                     return true;
@@ -142,8 +150,8 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                         .textAlign(Alignment.Center)
                         .height(ROW_HEIGHT)));
 
-        // 悬浮整行都能看到配方（? 只是提示）
-        row.tooltipDynamic(tooltip -> {
+        // 整行悬浮都能看到配方
+        block.tooltipDynamic(tooltip -> {
             appendRecipeTooltip(tooltip, index);
             ItemStack stack = machine.getStackInSlot(index);
             if (stack != null) {
@@ -154,7 +162,27 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             }
         });
 
-        return row;
+        return block;
+    }
+
+    /** 行内流体图标。 */
+    private FluidDisplayWidget fluidWidget(int module, boolean input, int position) {
+        java.util.function.Supplier<FluidStack> supplier = () -> {
+            GTRecipe recipe = resolveRecipe(module);
+            if (recipe == null) return null;
+            FluidStack[] stacks = input ? recipe.mFluidInputs : recipe.mFluidOutputs;
+            if (stacks == null) return null;
+            int seen = 0;
+            for (FluidStack stack : stacks) {
+                if (stack == null) continue;
+                if (seen == position) return stack;
+                seen++;
+            }
+            return null;
+        };
+        return new FluidDisplayWidget().size(SLOT_SIZE, SLOT_SIZE)
+            .displayAmount(true)
+            .value(new NullableFluidValue(supplier));
     }
 
     /** 行内物品图标（NEI 风格）。 */
@@ -276,12 +304,12 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     @Override
     protected int getBasePanelWidth() {
         // 紧凑：只比标准仓略宽
-        return super.getBasePanelWidth() + 8;
+        return super.getBasePanelWidth() + 4;
     }
 
     @Override
     protected int getBasePanelHeight() {
         // 8 行 × 18px 紧凑行 + 玩家物品栏
-        return MTEHatchLinePackBus.MODULE_SLOTS * ROW_HEIGHT + 100;
+        return MTEHatchLinePackBus.MODULE_SLOTS * BLOCK_HEIGHT + 100;
     }
 }
