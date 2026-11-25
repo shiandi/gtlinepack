@@ -55,6 +55,8 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     /** 样板解码缓存：样板槽物品变化时才重新解码（避免每帧 × 150 次解码卡死）。 */
     private final ItemStack[] cachedPatternStack = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
     private final PatternInfo[] cachedPatternInfo = new PatternInfo[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final long[] cachedPatternTime = new long[MTEHatchLinePackBus.MODULE_SLOTS];
+    private static final long DECODE_MIN_INTERVAL_MS = 500;
 
     public LinePackBusGui(MTEHatchLinePackBus hatch) {
         super(hatch);
