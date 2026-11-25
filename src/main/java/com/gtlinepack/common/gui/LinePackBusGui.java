@@ -299,6 +299,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     }
 
     private PatternInfo patternInfo(int module) {
+        if (!com.gtlinepack.Config.patternPreview) return null;
         ItemStack pattern = machine.getStackInSlot(machine.patternSlot(module));
         if (pattern == null) return null;
         return PatternInfo.decode(
