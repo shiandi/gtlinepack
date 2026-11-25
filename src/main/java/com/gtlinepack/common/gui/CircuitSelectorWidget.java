@@ -46,7 +46,7 @@ public class CircuitSelectorWidget extends ItemDisplayWidget implements Interact
 
         size(18, 18).displayAmount(false)
             .background(GTGuiTextures.OVERLAY_SLOT_INT_CIRCUIT)
-            .item(new NullableItemValue(() -> circuitStack(sync.getSyncManager() == null ? 0 : sync.getValue())))
+            .item(new NullableItemValue(() -> circuitStack(safeValue())))
             .tooltipDynamic(tooltip -> {
                 int config = safeValue();
                 tooltip.addLine("§e电路配置：§f" + (config <= 0 ? "无（自动）" : String.valueOf(config)));
@@ -54,6 +54,10 @@ public class CircuitSelectorWidget extends ItemDisplayWidget implements Interact
                 tooltip.addLine("§7Shift+左键：打开选择面板");
                 tooltip.addLine("§7Shift+右键：清除");
             });
+
+        // 必须在面板构建阶段注册子面板（点击时再注册会抛
+        // "Synced panels must be registered during panel building"）
+        this.panelHandler = buildSelectorPanel();
     }
 
     private int safeValue() {
@@ -113,28 +117,38 @@ public class CircuitSelectorWidget extends ItemDisplayWidget implements Interact
         return Result.SUCCESS;
     }
 
-    private void openSelectorPanel() {
-        if (panelHandler == null) {
-            panelHandler = syncManager.syncedPanel("gtlp_circuit_" + module, true, (mainPanel, player) -> {
-                ModularPanel panel = GTGuis.createPopUpPanel("gtlp_circuit_sel_" + module)
-                    .size(150, 130);
-                Grid grid = new Grid().coverChildren()
-                    .minElementMargin(1);
-                for (int config = 0; config <= MAX; config++) {
-                    final int value = config;
-                    if (config == 0) {
-                        grid.nextRow()
-                            .child(createButton(panel, "§7清", value, 40));
-                        continue;
-                    }
-                    if ((config - 1) % 5 == 0) grid.nextRow();
-                    grid.child(createButton(panel, String.valueOf(config), value, 24));
+    private IPanelHandler buildSelectorPanel() {
+        return syncManager.syncedPanel("gtlp_circuit_" + module, true, (mainPanel, player) -> {
+            ModularPanel panel = GTGuis.createPopUpPanel("gtlp_circuit_sel_" + module)
+                .size(150, 130);
+            Grid grid = new Grid().coverChildren()
+                .minElementMargin(1);
+            for (int config = 0; config <= MAX; config++) {
+                final int value = config;
+                if (config == 0) {
+                    grid.nextRow()
+                        .child(createButton(panel, "§7清", value, 40));
+                    continue;
                 }
-                panel.child(grid.center());
-                return panel;
-            });
+                if ((config - 1) % 5 == 0) grid.nextRow();
+                grid.child(createButton(panel, String.valueOf(config), value, 24));
+            }
+            panel.child(grid.center());
+            return panel;
+        });
+    }
+
+    private void openSelectorPanel() {
+        try {
+            if (panelHandler == null) {
+                panelHandler = buildSelectorPanel();
+            }
+            panelHandler.openPanel();
+        } catch (Throwable t) {
+            com.gtlinepack.GTLinePack.LOG.error("[GTLinePack] 打开电路选择面板失败，回退为 +1", t);
+            int cur = safeValue();
+            setConfig(cur >= MAX ? 0 : cur + 1);
         }
-        panelHandler.openPanel();
     }
 
     private ButtonWidget<?> createButton(ModularPanel panel, String label, int value, int width) {
