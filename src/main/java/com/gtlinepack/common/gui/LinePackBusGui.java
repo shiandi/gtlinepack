@@ -219,9 +219,13 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             }
         }
 
+        if (machine.getStackInSlot(machine.patternSlot(index)) == null) {
+            tooltip.addLine("§8样板槽为空（放 AE2 编码样板）");
+            return;
+        }
         PatternInfo info = patternInfo(index);
         if (info == null) {
-            tooltip.addLine("§8样板槽为空（放 AE2 编码样板）");
+            tooltip.addLine("§c样板无法解析（NBT 格式可能不支持）");
             return;
         }
         tooltip.addLine("§e输入：");
@@ -295,7 +299,6 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     }
 
     private PatternInfo patternInfo(int module) {
-        if (!com.gtlinepack.Config.patternPreview) return null;
         ItemStack pattern = machine.getStackInSlot(machine.patternSlot(module));
         if (pattern == null) {
             cachedPatternStack[module] = null;
