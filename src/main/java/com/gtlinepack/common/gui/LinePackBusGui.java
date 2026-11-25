@@ -219,11 +219,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             }
         }
 
-        ItemStack patternStack = machine.getStackInSlot(machine.patternSlot(index));
-        PatternInfo info = PatternInfo.decode(
-            patternStack,
-            machine.getBaseMetaTileEntity()
-                .getWorld());
+        PatternInfo info = patternInfo(index);
         if (info == null) {
             tooltip.addLine("§8样板槽为空（放 AE2 编码样板）");
             return;
@@ -301,11 +297,25 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private PatternInfo patternInfo(int module) {
         if (!com.gtlinepack.Config.patternPreview) return null;
         ItemStack pattern = machine.getStackInSlot(machine.patternSlot(module));
-        if (pattern == null) return null;
-        return PatternInfo.decode(
-            pattern,
-            machine.getBaseMetaTileEntity()
-                .getWorld());
+        if (pattern == null) {
+            cachedPatternStack[module] = null;
+            cachedPatternInfo[module] = null;
+            return null;
+        }
+        ItemStack cached = cachedPatternStack[module];
+        boolean changed;
+        try {
+            changed = cached != pattern || !ItemStack.areItemStacksEqual(cached, pattern);
+        } catch (Throwable t) {
+            changed = true;
+        }
+        boolean throttleOk = System.currentTimeMillis() - cachedPatternTime[module] >= DECODE_MIN_INTERVAL_MS;
+        if (changed && throttleOk) {
+            cachedPatternStack[module] = pattern;
+            cachedPatternInfo[module] = PatternInfo.decode(pattern, worldSafe());
+            cachedPatternTime[module] = System.currentTimeMillis();
+        }
+        return cachedPatternInfo[module];
     }
 
     private String tierText(int index) {
