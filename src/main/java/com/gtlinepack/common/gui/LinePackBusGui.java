@@ -318,7 +318,8 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         if (machineStack != null) {
             MachineRecognition.Result result = MachineRecognition.validate(machineStack);
             if (result.ok()) {
-                tooltip.addLine("§f" + result.machineName + " §7等级 " + result.tierName());
+                tooltip.addLine("§f" + result.machineName + " §7机器等级 " + result.tierName());
+                if (result.tier < 0) tooltip.addLine("§7多方块：等级由打包机控制器的能源仓决定");
             } else {
                 tooltip.addLine("§c" + result.reason());
             }
@@ -339,6 +340,15 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 return;
             case NO_MATCH:
                 tooltip.addLine("§c没有匹配到机器配方池里的配方");
+                return;
+            case MAP_MISMATCH:
+                tooltip.addLine("§c样板配方池与机器不匹配（机器类型/等级不对？）");
+                return;
+            case TIER_TOO_HIGH:
+                tooltip.addLine("§c配方电压超过机器等级（机器等级不够）");
+                if (match.recipe != null) {
+                    tooltip.addLine("§7配方需要 §e" + match.tierName() + " §7(§f" + match.recipe.mEUt + " EU/t§7)");
+                }
                 return;
             case OK:
                 tooltip.addLine("§a配方：§f" + match.recipeName);

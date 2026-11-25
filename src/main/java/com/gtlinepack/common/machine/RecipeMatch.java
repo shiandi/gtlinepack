@@ -26,6 +26,8 @@ public final class RecipeMatch {
         NO_PATTERN,
         NO_MAP,
         NO_MATCH,
+        MAP_MISMATCH,
+        TIER_TOO_HIGH,
         OK
     }
 
@@ -53,9 +55,24 @@ public final class RecipeMatch {
         RecipeMap<?> map = mapOf(info, mte);
         if (map == null) return new RecipeMatch(Status.NO_MAP, null, info.recipeMapHint);
 
+        // 机器类型一致性：单方块机器的配方池必须与解析出的配方池一致
+        if (mte instanceof MTEBasicMachine basic) {
+            RecipeMap<?> machineMap = basic.getRecipeMap();
+            if (machineMap != null && !machineMap.unlocalizedName.equals(map.unlocalizedName)) {
+                return new RecipeMatch(Status.MAP_MISMATCH, null, map.unlocalizedName);
+            }
+        }
+
         for (GTRecipe recipe : map.getAllRecipes()) {
             if (recipe == null || recipe.mHidden) continue;
             if (inputsMatch(recipe, info) && outputsMatch(recipe, info)) {
+                // 单方块：配方电压不能超过机器等级；多方块等级由控制器能源仓决定，这里不做判断
+                if (mte instanceof MTEBasicMachine basic) {
+                    byte tier = GTUtility.getTier(recipe.mEUt);
+                    if (tier > basic.mTier) {
+                        return new RecipeMatch(Status.TIER_TOO_HIGH, recipe, map.unlocalizedName);
+                    }
+                }
                 return new RecipeMatch(Status.OK, recipe, map.unlocalizedName);
             }
         }
