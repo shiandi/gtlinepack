@@ -55,8 +55,8 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     /** 样板解码缓存：样板槽物品变化时才重新解码（避免每帧 × 150 次解码卡死）。 */
     private final ItemStack[] cachedPatternStack = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
     private final PatternInfo[] cachedPatternInfo = new PatternInfo[MTEHatchLinePackBus.MODULE_SLOTS];
-    private final long[] cachedPatternTime = new long[MTEHatchLinePackBus.MODULE_SLOTS];
-    private static final long DECODE_MIN_INTERVAL_MS = 500;
+    private final ItemStack[] cachedMachineStack = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final String[] cachedTierText = new String[MTEHatchLinePackBus.MODULE_SLOTS];
 
     public LinePackBusGui(MTEHatchLinePackBus hatch) {
         super(hatch);
@@ -302,29 +302,35 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             cachedPatternInfo[module] = null;
             return null;
         }
-        ItemStack cached = cachedPatternStack[module];
-        boolean changed;
+        // 每帧只做引用比较（O(1)）；引用变了才做一次深比较/解码
+        if (cachedPatternStack[module] == pattern) return cachedPatternInfo[module];
+        boolean same = false;
         try {
-            changed = cached != pattern || !ItemStack.areItemStacksEqual(cached, pattern);
-        } catch (Throwable t) {
-            changed = true;
-        }
-        boolean throttleOk = System.currentTimeMillis() - cachedPatternTime[module] >= DECODE_MIN_INTERVAL_MS;
-        if (changed && throttleOk) {
-            cachedPatternStack[module] = pattern;
+            same = ItemStack.areItemStacksEqual(cachedPatternStack[module], pattern);
+        } catch (Throwable ignored) {}
+        if (!same) {
             cachedPatternInfo[module] = PatternInfo.decode(pattern, worldSafe());
-            cachedPatternTime[module] = System.currentTimeMillis();
         }
+        cachedPatternStack[module] = pattern;
         return cachedPatternInfo[module];
     }
 
     private String tierText(int index) {
         ItemStack stack = machine.getStackInSlot(machine.moduleSlot(index));
         if (stack == null) return "§8-";
+        if (cachedMachineStack[index] == stack) return cachedTierText[index];
         MachineRecognition.Result result = MachineRecognition.validate(stack);
-        if (!result.ok()) return "§c!";
-        if (result.tier < 0) return "";
-        return "§e" + result.tierName();
+        String text;
+        if (!result.ok()) {
+            text = "§c!";
+        } else if (result.tier < 0) {
+            text = "";
+        } else {
+            text = "§e" + result.tierName();
+        }
+        cachedMachineStack[index] = stack;
+        cachedTierText[index] = text;
+        return text;
     }
 
     @Override

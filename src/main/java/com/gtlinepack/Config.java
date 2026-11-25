@@ -12,7 +12,7 @@ public class Config {
     public static String[] moduleBlacklist = new String[0];
 
     /** 是否在 GUI 里解码样板显示输入/输出预览（诊断用；关掉可排查崩溃）。 */
-    public static boolean patternPreview = false;
+    public static boolean patternPreview = true;
 
     public static void synchronizeConfiguration(File configFile) {
         Configuration configuration = new Configuration(configFile);
