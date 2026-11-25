@@ -32,10 +32,11 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
 
     /** 模块（机器）槽位数。 */
     public static final int MODULE_SLOTS = 10;
-    /** 样板槽起始下标：机器槽 0..9，样板槽 10..19。 */
+    /** 样板槽起始下标：机器槽 0..9，样板槽 10..19，辅助（不消耗输入）槽 20..29。 */
     public static final int PATTERN_OFFSET = MODULE_SLOTS;
+    public static final int AUX_OFFSET = PATTERN_OFFSET + MODULE_SLOTS;
     /** 使用中的槽位（机器 + 样板）；其余保留。 */
-    public static final int USED_SLOTS = PATTERN_OFFSET + MODULE_SLOTS;
+    public static final int USED_SLOTS = AUX_OFFSET + MODULE_SLOTS;
     /** 固定 32 槽：机器 10 + 样板 10 + 保留 12，避免改槽位数导致旧存档加载失败。 */
     public static final int TOTAL_SLOTS = 32;
     /** 由注册时动态分配。 */
@@ -43,6 +44,8 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
 
     /** GUI 当前页码（客户端临时状态，不存盘）。 */
     public int clientPage = 0;
+    /** 每模块电路配置号（0 = 自动；1..24 指定编程电路配置）。 */
+    public final int[] moduleCircuit = new int[MODULE_SLOTS];
 
     public MTEHatchLinePackBus(int aID, String aName, String aNameRegional) {
         super(aID, aName, aNameRegional, 1, TOTAL_SLOTS);
@@ -59,6 +62,11 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     public void saveNBTData(NBTTagCompound aNBT) {
         super.saveNBTData(aNBT);
         aNBT.setBoolean("disableSort", true);
+        NBTTagCompound circuitTag = new NBTTagCompound();
+        for (int i = 0; i < MODULE_SLOTS; i++) {
+            if (moduleCircuit[i] != 0) circuitTag.setInteger("c" + i, moduleCircuit[i]);
+        }
+        aNBT.setTag("gtlinepack_circuits", circuitTag);
     }
 
     @Override
@@ -66,6 +74,10 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
         super.loadNBTData(aNBT);
         // 旧存档里没有 disableSort 字段会被读成 false，这里强制关掉自动整理
         disableSort = true;
+        NBTTagCompound circuitTag = aNBT.getCompoundTag("gtlinepack_circuits");
+        for (int i = 0; i < MODULE_SLOTS; i++) {
+            moduleCircuit[i] = circuitTag.getInteger("c" + i);
+        }
     }
 
     /** 机器槽每个只允许放 1 个；样板槽同理。 */
@@ -84,6 +96,10 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
         }
         if (aIndex < PATTERN_OFFSET + MODULE_SLOTS) {
             return PatternInfo.isEncodedPattern(aStack);
+        }
+        if (aIndex < AUX_OFFSET + MODULE_SLOTS) {
+            // 辅助槽：放"不消耗输入"（模具/电路等），用于配方精确匹配
+            return aStack != null;
         }
         return false;
     }
@@ -134,5 +150,9 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
 
     public int patternSlot(int index) {
         return PATTERN_OFFSET + index;
+    }
+
+    public int auxSlot(int index) {
+        return AUX_OFFSET + index;
     }
 }

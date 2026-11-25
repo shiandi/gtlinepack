@@ -61,6 +61,19 @@ public final class RecipeMatch {
     }
 
     public static RecipeMatch match(PatternInfo info, IMetaTileEntity mte, World world) {
+        return match(info, mte, world, 0, null);
+    }
+
+    public static RecipeMatch match(PatternInfo info, IMetaTileEntity mte, World world, int circuitNumber) {
+        return match(info, mte, world, circuitNumber, null);
+    }
+
+    /**
+     * @param circuitNumber       0=自动；>0 时优先选择"不消耗输入里电路配置号等于它"的配方
+     * @param providedNonConsumed 模块辅助槽里提供的"不消耗输入"（模具/电路），非空时用于严格匹配
+     */
+    public static RecipeMatch match(PatternInfo info, IMetaTileEntity mte, World world, int circuitNumber,
+        List<ItemStack> providedNonConsumed) {
         if (info == null) return new RecipeMatch(Status.NO_PATTERN, null, null);
         RecipeMap<?> map = mapOf(info, mte);
         if (map == null) return new RecipeMatch(Status.NO_MAP, null, info.recipeMapHint);
@@ -76,7 +89,7 @@ public final class RecipeMatch {
         // 1) 严格匹配：样板包含配方里所有不消耗输入
         for (GTRecipe recipe : map.getAllRecipes()) {
             if (recipe == null || recipe.mHidden) continue;
-            if (inputsMatch(recipe, info, false) && outputsMatch(recipe, info)) {
+            if (inputsMatch(recipe, info, false, providedNonConsumed) && outputsMatch(recipe, info)) {
                 if (mte instanceof MTEBasicMachine basic) {
                     byte tier = GTUtility.getTier(recipe.mEUt);
                     if (tier > basic.mTier) {
@@ -90,12 +103,21 @@ public final class RecipeMatch {
         java.util.List<GTRecipe> relaxed = new java.util.ArrayList<>();
         for (GTRecipe recipe : map.getAllRecipes()) {
             if (recipe == null || recipe.mHidden) continue;
-            if (inputsMatch(recipe, info, true) && outputsMatch(recipe, info)) {
+            if (inputsMatch(recipe, info, true, providedNonConsumed) && outputsMatch(recipe, info)) {
                 relaxed.add(recipe);
             }
         }
         if (relaxed.isEmpty()) return new RecipeMatch(Status.NO_MATCH, null, map.unlocalizedName);
         GTRecipe chosen = relaxed.get(0);
+        // 有歧义且指定了电路号：选电路号匹配的那条
+        if (relaxed.size() > 1 && circuitNumber > 0) {
+            for (GTRecipe candidate : relaxed) {
+                if (circuitMatches(candidate, circuitNumber)) {
+                    chosen = candidate;
+                    break;
+                }
+            }
+        }
         if (mte instanceof MTEBasicMachine basic) {
             byte tier = GTUtility.getTier(chosen.mEUt);
             if (tier > basic.mTier) {
@@ -116,7 +138,8 @@ public final class RecipeMatch {
     }
 
     /** 比较输入：消耗物品/流体按数量比对；配方里 stackSize<=0 的不消耗输入只要求样板里存在同类型。 */
-    private static boolean inputsMatch(GTRecipe recipe, PatternInfo info, boolean ignoreNonConsumed) {
+    private static boolean inputsMatch(GTRecipe recipe, PatternInfo info, boolean ignoreNonConsumed,
+        List<ItemStack> providedNonConsumed) {
         List<ItemStack> consumedItems = new ArrayList<>();
         List<ItemStack> nonConsumed = new ArrayList<>();
         if (recipe.mInputs != null) {
@@ -133,17 +156,52 @@ public final class RecipeMatch {
             if (stack != null) patternItems.add(stack.copy());
         }
         for (ItemStack need : nonConsumed) {
+            // 1) 样板里带了 → 摘掉
             int idx = indexOfSame(patternItems, need);
-            if (idx < 0) {
-                if (ignoreNonConsumed) continue;
-                return false;
+            if (idx >= 0) {
+                patternItems.remove(idx);
+                continue;
             }
-            patternItems.remove(idx);
+            // 2) 模块辅助槽提供了 → 视为满足（不消耗）
+            if (providedNonConsumed != null && containsNonConsumed(providedNonConsumed, need)) continue;
+            if (ignoreNonConsumed) continue;
+            return false;
         }
 
         if (!multisetItemsEquals(consumedItems, patternItems)) return false;
         if (!multisetFluidsEquals(recipe.mFluidInputs, info.fluidInputs)) return false;
         return true;
+    }
+
+    private static boolean containsNonConsumed(List<ItemStack> provided, ItemStack need) {
+        for (ItemStack stack : provided) {
+            if (stack == null) continue;
+            if (isIntegratedCircuit(need)) {
+                // 电路按配置号匹配（GT 集成电路 damage = 配置号）
+                if (isIntegratedCircuit(stack) && stack.getItemDamage() == need.getItemDamage()) return true;
+            } else if (sameItem(stack, need)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 配方的不消耗输入里是否有一个"配置号 == circuitNumber"的电路。 */
+    private static boolean circuitMatches(GTRecipe recipe, int circuitNumber) {
+        if (recipe.mInputs == null) return false;
+        for (ItemStack stack : recipe.mInputs) {
+            if (stack == null || stack.stackSize > 0) continue;
+            if (isIntegratedCircuit(stack) && stack.getItemDamage() == circuitNumber) return true;
+        }
+        return false;
+    }
+
+    private static boolean isIntegratedCircuit(ItemStack stack) {
+        try {
+            return stack.getItem() instanceof gregtech.common.items.ItemIntegratedCircuit;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     private static boolean outputsMatch(GTRecipe recipe, PatternInfo info) {

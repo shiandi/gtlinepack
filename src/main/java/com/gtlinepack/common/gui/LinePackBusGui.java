@@ -9,6 +9,7 @@ import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.RichTooltip;
 import com.cleanroommc.modularui.utils.Alignment;
+import com.cleanroommc.modularui.value.sync.IntSyncValue;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
@@ -60,6 +61,9 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private final String[] cachedTierText = new String[MTEHatchLinePackBus.MODULE_SLOTS];
     private final PatternInfo[] cachedMatchBase = new PatternInfo[MTEHatchLinePackBus.MODULE_SLOTS];
     private final RecipeMatch[] cachedMatch = new RecipeMatch[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final int[] cachedCircuitForMatch = new int[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final ItemStack[] cachedAuxForMatch = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final IntSyncValue[] circuitSync = new IntSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
 
     public LinePackBusGui(MTEHatchLinePackBus hatch) {
         super(hatch);
@@ -70,6 +74,15 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         super.registerSyncValues(syncManager);
         syncManager.registerSlotGroup("gtlinepack_modules", 1);
         syncManager.registerSlotGroup("gtlinepack_patterns", 1);
+        syncManager.registerSlotGroup("gtlinepack_aux", 1);
+        for (int i = 0; i < MTEHatchLinePackBus.MODULE_SLOTS; i++) {
+            final int index = i;
+            IntSyncValue circuit = new IntSyncValue(
+                () -> machine.moduleCircuit[index],
+                value -> machine.moduleCircuit[index] = value).allowC2S();
+            circuitSync[i] = circuit;
+            syncManager.syncValue("gtlinepack_circuit_" + i, circuit);
+        }
     }
 
     @Override
@@ -174,6 +187,31 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 .slot(
                     new ModularSlot(machine.inventoryHandler, machine.patternSlot(index))
                         .slotGroup("gtlinepack_patterns")));
+
+        // 第 2 行最左：不消耗输入（模具/电路）辅助槽——只用于配方匹配，不被消耗
+        block.child(
+            new ItemSlot().size(SLOT_SIZE, SLOT_SIZE)
+                .left(0)
+                .top(SLOT_SIZE)
+                .slot(new ModularSlot(machine.inventoryHandler, machine.auxSlot(index)).slotGroup("gtlinepack_aux")));
+
+        // 第 2 行：电路号选择（0=自动，左键+1/右键-1）
+        block.child(
+            new ButtonWidget<>().size(SLOT_SIZE, SLOT_SIZE)
+                .left(PATTERN_X)
+                .top(SLOT_SIZE)
+                .onMouseTapped(button -> {
+                    int max = 24;
+                    int next = machine.moduleCircuit[index] + (button == 1 ? -1 : 1);
+                    if (next > max) next = 0;
+                    if (next < 0) next = max;
+                    circuitSync[index].setValue(next);
+                    return true;
+                })
+                .child(
+                    new TextWidget<>(IKey.dynamic(() -> circuitText(index))).width(SLOT_SIZE)
+                        .height(SLOT_SIZE)
+                        .textAlign(Alignment.Center)));
 
         // 第 1 行：输入
         block.child(
@@ -288,7 +326,13 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             cachedMatch[module] = null;
             return null;
         }
-        if (cachedMatchBase[module] == info) return cachedMatch[module];
+        ItemStack auxNow = machine.getStackInSlot(machine.auxSlot(module));
+        if (
+            cachedMatchBase[module] == info && cachedCircuitForMatch[module] == machine.moduleCircuit[module]
+                && cachedAuxForMatch[module] == auxNow
+        ) {
+            return cachedMatch[module];
+        }
         ItemStack machineStack = machine.getStackInSlot(machine.moduleSlot(module));
         gregtech.api.interfaces.metatileentity.IMetaTileEntity mte = null;
         try {
@@ -297,7 +341,11 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             }
         } catch (Throwable ignored) {}
         cachedMatchBase[module] = info;
-        cachedMatch[module] = RecipeMatch.match(info, mte, worldSafe());
+        cachedCircuitForMatch[module] = machine.moduleCircuit[module];
+        cachedAuxForMatch[module] = auxNow;
+        java.util.List<ItemStack> provided = new java.util.ArrayList<>();
+        if (auxNow != null) provided.add(auxNow);
+        cachedMatch[module] = RecipeMatch.match(info, mte, worldSafe(), machine.moduleCircuit[module], provided);
         return cachedMatch[module];
     }
 
@@ -358,6 +406,14 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 if (match.recipe.mSpecialValue != 0) {
                     tooltip.addLine("§7特殊值：§f" + match.recipe.mSpecialValue);
                 }
+                ItemStack aux = machine.getStackInSlot(machine.auxSlot(module));
+                if (aux != null) {
+                    tooltip.addLine("§7辅助（不消耗）：§f" + aux.getDisplayName());
+                } else {
+                    tooltip.addLine("§8辅助槽为空（放模具/电路可精确匹配）");
+                }
+                int circuit = machine.moduleCircuit[module];
+                tooltip.addLine("§7电路配置：§f" + (circuit <= 0 ? "自动" : String.valueOf(circuit)));
                 if (!match.exactMatch) {
                     tooltip.addLine("§7（样板未含不消耗输入，按消耗物品匹配）");
                     if (match.candidateCount > 1) {
@@ -388,6 +444,11 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         }
         cachedPatternStack[module] = pattern;
         return cachedPatternInfo[module];
+    }
+
+    private String circuitText(int index) {
+        int circuit = machine.moduleCircuit[index];
+        return circuit <= 0 ? "§8自" : "§e" + circuit;
     }
 
     private String tierText(int index) {
