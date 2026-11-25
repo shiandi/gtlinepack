@@ -46,9 +46,20 @@ public class CircuitSelectorWidget extends ItemDisplayWidget implements Interact
 
         size(18, 18).displayAmount(false)
             .background(GTGuiTextures.OVERLAY_SLOT_INT_CIRCUIT)
-            .item(new NullableItemValue(() -> circuitStack(safeValue())))
+            .item(new NullableItemValue(() -> {
+                int v = 0;
+                try {
+                    Integer val = sync.getValue();
+                    if (val != null) v = val;
+                } catch (Throwable ignored) {}
+                return circuitStack(v);
+            }))
             .tooltipDynamic(tooltip -> {
-                int config = safeValue();
+                int config = 0;
+                try {
+                    Integer val = sync.getValue();
+                    if (val != null) config = val;
+                } catch (Throwable ignored) {}
                 tooltip.addLine("§e电路配置：§f" + (config <= 0 ? "无（自动）" : String.valueOf(config)));
                 tooltip.addLine("§7滚轮 / 左键 +1、右键 -1");
                 tooltip.addLine("§7Shift+左键：打开选择面板");
