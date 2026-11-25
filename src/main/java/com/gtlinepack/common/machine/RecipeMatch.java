@@ -89,30 +89,31 @@ public final class RecipeMatch {
         return null;
     }
 
-    /** 比较"消耗性输入"（物品 + 流体）；配方里 stackSize<=0 的是不消耗输入，只要求样板里存在同类型。 */
+    /** 比较输入：消耗物品/流体按数量比对；配方里 stackSize<=0 的不消耗输入只要求样板里存在同类型。 */
     private static boolean inputsMatch(GTRecipe recipe, PatternInfo info) {
-        List<ItemStack> recipeItems = new ArrayList<>();
+        List<ItemStack> consumedItems = new ArrayList<>();
         List<ItemStack> nonConsumed = new ArrayList<>();
         if (recipe.mInputs != null) {
             for (ItemStack stack : recipe.mInputs) {
                 if (stack == null) continue;
                 if (stack.stackSize <= 0) nonConsumed.add(stack);
-                else recipeItems.add(stack);
+                else consumedItems.add(stack);
             }
         }
-        if (!multisetItemsEquals(recipeItems, info.itemInputs)) return false;
-        if (!multisetFluidsEquals(recipe.mFluidInputs, info.fluidInputs)) return false;
-        // 不消耗输入：样板里应当出现（类型匹配即可；样板里可能被写成 1 个）
+
+        // 样板物品：先摘掉"不消耗输入"对应的那几项（按类型匹配，数量忽略）
+        List<ItemStack> patternItems = new ArrayList<>();
+        for (ItemStack stack : info.itemInputs) {
+            if (stack != null) patternItems.add(stack.copy());
+        }
         for (ItemStack need : nonConsumed) {
-            boolean found = false;
-            for (ItemStack have : info.itemInputs) {
-                if (sameItem(need, have)) {
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) return false;
+            int idx = indexOfSame(patternItems, need);
+            if (idx < 0) return false;
+            patternItems.remove(idx);
         }
+
+        if (!multisetItemsEquals(consumedItems, patternItems)) return false;
+        if (!multisetFluidsEquals(recipe.mFluidInputs, info.fluidInputs)) return false;
         return true;
     }
 
@@ -133,9 +134,6 @@ public final class RecipeMatch {
     private static boolean multisetItemsEquals(List<ItemStack> a, List<ItemStack> b) {
         List<ItemStack> left = copyList(a);
         List<ItemStack> right = copyList(b);
-        // 去掉不消耗输入（stackSize<=0）后再比较
-        left.removeIf(s -> s.stackSize <= 0);
-        right.removeIf(s -> s.stackSize <= 0);
         if (left.size() != right.size()) return false;
         for (ItemStack stack : left) {
             int idx = indexOfSame(right, stack);
