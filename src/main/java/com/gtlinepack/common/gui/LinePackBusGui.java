@@ -7,7 +7,6 @@ import net.minecraftforge.fluids.FluidStack;
 
 import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.screen.ModularPanel;
-import com.cleanroommc.modularui.screen.RichTooltip;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.widget.ParentWidget;
@@ -200,53 +199,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     .top(SLOT_SIZE));
         }
 
-        // 整块悬浮：显示机器信息与完整配方（含流体）
-        block.tooltipDynamic(tooltip -> appendTooltip(tooltip, index));
         return block;
-    }
-
-    private void appendTooltip(RichTooltip tooltip, int index) {
-        ItemStack machineStack = machine.getStackInSlot(machine.moduleSlot(index));
-        if (machineStack == null) {
-            tooltip.addLine("§8机器槽为空");
-        } else {
-            MachineRecognition.Result result = MachineRecognition.validate(machineStack);
-            if (result.ok()) {
-                tooltip.addLine("§f" + result.machineName + " §7" + result.tierName());
-                if (result.tier < 0) tooltip.addLine("§7多方块等级由能源仓决定");
-            } else {
-                tooltip.addLine("§c" + result.reason());
-            }
-        }
-
-        if (machine.getStackInSlot(machine.patternSlot(index)) == null) {
-            tooltip.addLine("§8样板槽为空（放 AE2 编码样板）");
-            return;
-        }
-        PatternInfo info = patternInfo(index);
-        if (info == null) {
-            tooltip.addLine("§c样板无法解析（NBT 格式可能不支持）");
-            return;
-        }
-        tooltip.addLine("§e输入：");
-        appendItems(tooltip, info.itemInputs);
-        appendFluids(tooltip, info.fluidInputs);
-        tooltip.addLine("§e↓");
-        tooltip.addLine("§a输出：");
-        appendItems(tooltip, info.itemOutputs);
-        appendFluids(tooltip, info.fluidOutputs);
-    }
-
-    private void appendItems(RichTooltip tooltip, List<ItemStack> stacks) {
-        for (ItemStack stack : stacks) {
-            tooltip.addLine("§f" + stack.getDisplayName() + " §7×" + stack.stackSize);
-        }
-    }
-
-    private void appendFluids(RichTooltip tooltip, List<FluidStack> stacks) {
-        for (FluidStack stack : stacks) {
-            tooltip.addLine("§b" + stack.getLocalizedName() + " §7" + stack.amount + "mB");
-        }
     }
 
     private ItemDisplayWidget itemWidget(int module, boolean input, int position) {
@@ -255,14 +208,31 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             .item(new NullableItemValue(() -> itemAt(module, input, position)))
             .tooltipDynamic(tooltip -> {
                 ItemStack shown = itemAt(module, input, position);
-                if (shown != null) tooltip.addFromItem(shown);
+                if (shown == null) {
+                    tooltip.addLine("§8空");
+                } else {
+                    tooltip.addFromItem(shown);
+                }
             });
     }
 
     private com.cleanroommc.modularui.widgets.FluidDisplayWidget fluidWidget(int module, boolean input, int position) {
         return new com.cleanroommc.modularui.widgets.FluidDisplayWidget().size(SLOT_SIZE, SLOT_SIZE)
             .displayAmount(true)
-            .value(new NullableFluidValue(() -> fluidAt(module, input, position)));
+            .value(new NullableFluidValue(() -> fluidAt(module, input, position)))
+            .fluidTooltip((tooltip, fluid) -> {
+                if (fluid == null) {
+                    tooltip.addLine("§8空");
+                    return;
+                }
+                tooltip.addLine("§b" + fluid.getLocalizedName());
+                tooltip.addLine("§7" + fluid.amount + " mB");
+                if (fluid.getFluid() != null) {
+                    tooltip.addLine(
+                        "§7温度: " + fluid.getFluid()
+                            .getTemperature(fluid) + "K");
+                }
+            });
     }
 
     private ItemStack itemAt(int module, boolean input, int position) {
