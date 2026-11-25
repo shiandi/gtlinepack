@@ -10,7 +10,9 @@ import net.minecraftforge.fluids.FluidStack;
 
 import appeng.api.implementations.ICraftingPatternItem;
 import appeng.api.networking.crafting.ICraftingPatternDetails;
+import appeng.api.storage.data.IAEFluidStack;
 import appeng.api.storage.data.IAEItemStack;
+import appeng.api.storage.data.IAEStack;
 
 /**
  * AE2 编码样板（encoded pattern）的解码结果：精确的输入/输出物品与流体。
@@ -45,12 +47,44 @@ public final class PatternInfo {
             ICraftingPatternDetails details = ((ICraftingPatternItem) stack.getItem()).getPatternForItem(stack, world);
             if (details == null) return null;
             PatternInfo info = new PatternInfo();
-            collect(details.getCondensedInputs(), info.itemInputs, info.fluidInputs);
-            collect(details.getCondensedOutputs(), info.itemOutputs, info.fluidOutputs);
+            // 优先走 AEStack 通道：Ultimate Pattern（tenkeitechPatternMode）的流体在 IAEStack 里，
+            // 只读 IAEItemStack 会丢掉流体（表现为"没有任何显示"）。
+            boolean usedAE = collectAE(details.getCondensedAEInputs(), info.itemInputs, info.fluidInputs)
+                | collectAE(details.getCondensedAEOutputs(), info.itemOutputs, info.fluidOutputs);
+            if (!usedAE) {
+                collect(details.getCondensedInputs(), info.itemInputs, info.fluidInputs);
+                collect(details.getCondensedOutputs(), info.itemOutputs, info.fluidOutputs);
+            }
             return info;
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /** 读取 IAEStack 通道（支持物品 + 流体）。返回是否读到任何内容。 */
+    private static boolean collectAE(IAEStack<?>[] stacks, List<ItemStack> items, List<FluidStack> fluids) {
+        if (stacks == null || stacks.length == 0) return false;
+        boolean any = false;
+        for (IAEStack<?> ae : stacks) {
+            if (ae == null) continue;
+            long size = ae.getStackSize();
+            if (ae instanceof IAEFluidStack fluidStack) {
+                FluidStack fluid = fluidStack.getFluidStack();
+                if (fluid == null) continue;
+                FluidStack copy = fluid.copy();
+                copy.amount = (int) Math.min(Integer.MAX_VALUE, size);
+                fluids.add(copy);
+                any = true;
+            } else if (ae instanceof IAEItemStack itemStack) {
+                ItemStack stack = itemStack.getItemStack();
+                if (stack == null) continue;
+                ItemStack copy = stack.copy();
+                copy.stackSize = (int) Math.min(Integer.MAX_VALUE, Math.max(1, size));
+                items.add(copy);
+                any = true;
+            }
+        }
+        return any;
     }
 
     private static void collect(IAEItemStack[] stacks, List<ItemStack> items, List<FluidStack> fluids) {
