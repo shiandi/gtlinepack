@@ -52,6 +52,10 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private static final int FLUID_X = ITEM_X + MAX_ITEM * SLOT_SIZE;
     private static final int BOARD_WIDTH = FLUID_X + MAX_FLUID * SLOT_SIZE;
 
+    /** 样板解码缓存：样板槽物品变化时才重新解码（避免每帧 × 150 次解码卡死）。 */
+    private final ItemStack[] cachedPatternStack = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final PatternInfo[] cachedPatternInfo = new PatternInfo[MTEHatchLinePackBus.MODULE_SLOTS];
+
     public LinePackBusGui(MTEHatchLinePackBus hatch) {
         super(hatch);
     }
