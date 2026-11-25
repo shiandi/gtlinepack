@@ -166,7 +166,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
 
         // 第 1 行：输入
         block.child(
-            new TextWidget<>("§7输入").width(LABEL_WIDTH)
+            new TextWidget<>("§f输入").width(LABEL_WIDTH)
                 .height(ROW_HEIGHT)
                 .left(LABEL_X)
                 .top(0)
@@ -184,7 +184,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
 
         // 第 2 行：输出
         block.child(
-            new TextWidget<>("§7输出").width(LABEL_WIDTH)
+            new TextWidget<>("§f输出").width(LABEL_WIDTH)
                 .height(ROW_HEIGHT)
                 .left(LABEL_X)
                 .top(SLOT_SIZE)
@@ -285,6 +285,17 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         if (info == null) return null;
         List<FluidStack> list = input ? info.fluidInputs : info.fluidOutputs;
         return position < list.size() ? list.get(position) : null;
+    }
+
+    /** 客户端/服务端都可能拿不到 base TE 的 world，统一做空安全。 */
+    private net.minecraft.world.World worldSafe() {
+        try {
+            return machine.getBaseMetaTileEntity() == null ? null
+                : machine.getBaseMetaTileEntity()
+                    .getWorld();
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private PatternInfo patternInfo(int module) {
