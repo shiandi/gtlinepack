@@ -105,7 +105,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 int module = page * SHOWN_PER_PAGE + row;
                 if (module >= MTEHatchLinePackBus.MODULE_SLOTS) break;
                 pageWidget.child(
-                    createModuleBlock(module).left(0)
+                    createModuleBlock(module, syncManager).left(0)
                         .top(row * (BLOCK_HEIGHT + BLOCK_GAP)));
             }
             pager.addPage(pageWidget);
@@ -154,7 +154,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         return content.child(board);
     }
 
-    private ParentWidget<?> createModuleBlock(int index) {
+    private ParentWidget<?> createModuleBlock(int index, PanelSyncManager syncManager) {
         ParentWidget<?> block = new ParentWidget<>().width(BOARD_WIDTH)
             .height(BLOCK_HEIGHT);
 
@@ -195,23 +195,10 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 .top(SLOT_SIZE)
                 .slot(new ModularSlot(machine.inventoryHandler, machine.auxSlot(index)).slotGroup("gtlinepack_aux")));
 
-        // 第 2 行：电路号选择（0=自动，左键+1/右键-1）
+        // 第 2 行：电路选择器（仿 GT 幽灵电路槽：滚轮/Shift+左键选择）
         block.child(
-            new ButtonWidget<>().size(SLOT_SIZE, SLOT_SIZE)
-                .left(PATTERN_X)
-                .top(SLOT_SIZE)
-                .onMouseTapped(button -> {
-                    int max = 24;
-                    int next = machine.moduleCircuit[index] + (button == 1 ? -1 : 1);
-                    if (next > max) next = 0;
-                    if (next < 0) next = max;
-                    circuitSync[index].setValue(next);
-                    return true;
-                })
-                .child(
-                    new TextWidget<>(IKey.dynamic(() -> circuitText(index))).width(SLOT_SIZE)
-                        .height(SLOT_SIZE)
-                        .textAlign(Alignment.Center)));
+            new CircuitSelectorWidget(index, circuitSync[index], syncManager).left(PATTERN_X)
+                .top(SLOT_SIZE));
 
         // 第 1 行：输入
         block.child(
@@ -444,11 +431,6 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         }
         cachedPatternStack[module] = pattern;
         return cachedPatternInfo[module];
-    }
-
-    private String circuitText(int index) {
-        int circuit = machine.moduleCircuit[index];
-        return circuit <= 0 ? "§8自" : "§e" + circuit;
     }
 
     private String tierText(int index) {
