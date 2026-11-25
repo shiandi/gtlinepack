@@ -36,11 +36,21 @@ public final class RecipeMatch {
     public final String mapId;
     public final byte recipeTier;
     public final String recipeName;
+    /** true = 样板包含了不消耗输入并严格匹配；false = 样板未包含不消耗输入，仅按消耗输入匹配。 */
+    public final boolean exactMatch;
+    /** 宽松匹配时的候选配方数量（>1 表示存在歧义，取第一条）。 */
+    public final int candidateCount;
 
     private RecipeMatch(Status status, GTRecipe recipe, String mapId) {
+        this(status, recipe, mapId, true, 1);
+    }
+
+    private RecipeMatch(Status status, GTRecipe recipe, String mapId, boolean exactMatch, int candidateCount) {
         this.status = status;
         this.recipe = recipe;
         this.mapId = mapId;
+        this.exactMatch = exactMatch;
+        this.candidateCount = candidateCount;
         if (recipe != null) {
             this.recipeTier = GTUtility.getTier(recipe.mEUt);
             this.recipeName = nameOf(recipe);
@@ -63,20 +73,36 @@ public final class RecipeMatch {
             }
         }
 
+        // 1) 严格匹配：样板包含配方里所有不消耗输入
         for (GTRecipe recipe : map.getAllRecipes()) {
             if (recipe == null || recipe.mHidden) continue;
-            if (inputsMatch(recipe, info) && outputsMatch(recipe, info)) {
-                // 单方块：配方电压不能超过机器等级；多方块等级由控制器能源仓决定，这里不做判断
+            if (inputsMatch(recipe, info, false) && outputsMatch(recipe, info)) {
                 if (mte instanceof MTEBasicMachine basic) {
                     byte tier = GTUtility.getTier(recipe.mEUt);
                     if (tier > basic.mTier) {
                         return new RecipeMatch(Status.TIER_TOO_HIGH, recipe, map.unlocalizedName);
                     }
                 }
-                return new RecipeMatch(Status.OK, recipe, map.unlocalizedName);
+                return new RecipeMatch(Status.OK, recipe, map.unlocalizedName, true, 1);
             }
         }
-        return new RecipeMatch(Status.NO_MATCH, null, map.unlocalizedName);
+        // 2) 宽松匹配：样板没带不消耗输入（电路/模具），仅按消耗物品 + 输出匹配
+        java.util.List<GTRecipe> relaxed = new java.util.ArrayList<>();
+        for (GTRecipe recipe : map.getAllRecipes()) {
+            if (recipe == null || recipe.mHidden) continue;
+            if (inputsMatch(recipe, info, true) && outputsMatch(recipe, info)) {
+                relaxed.add(recipe);
+            }
+        }
+        if (relaxed.isEmpty()) return new RecipeMatch(Status.NO_MATCH, null, map.unlocalizedName);
+        GTRecipe chosen = relaxed.get(0);
+        if (mte instanceof MTEBasicMachine basic) {
+            byte tier = GTUtility.getTier(chosen.mEUt);
+            if (tier > basic.mTier) {
+                return new RecipeMatch(Status.TIER_TOO_HIGH, chosen, map.unlocalizedName);
+            }
+        }
+        return new RecipeMatch(Status.OK, chosen, map.unlocalizedName, false, relaxed.size());
     }
 
     public static RecipeMap<?> mapOf(PatternInfo info, IMetaTileEntity mte) {
@@ -90,7 +116,7 @@ public final class RecipeMatch {
     }
 
     /** 比较输入：消耗物品/流体按数量比对；配方里 stackSize<=0 的不消耗输入只要求样板里存在同类型。 */
-    private static boolean inputsMatch(GTRecipe recipe, PatternInfo info) {
+    private static boolean inputsMatch(GTRecipe recipe, PatternInfo info, boolean ignoreNonConsumed) {
         List<ItemStack> consumedItems = new ArrayList<>();
         List<ItemStack> nonConsumed = new ArrayList<>();
         if (recipe.mInputs != null) {
@@ -108,7 +134,10 @@ public final class RecipeMatch {
         }
         for (ItemStack need : nonConsumed) {
             int idx = indexOfSame(patternItems, need);
-            if (idx < 0) return false;
+            if (idx < 0) {
+                if (ignoreNonConsumed) continue;
+                return false;
+            }
             patternItems.remove(idx);
         }
 

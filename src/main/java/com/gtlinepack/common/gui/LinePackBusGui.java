@@ -358,6 +358,12 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 if (match.recipe.mSpecialValue != 0) {
                     tooltip.addLine("§7特殊值：§f" + match.recipe.mSpecialValue);
                 }
+                if (!match.exactMatch) {
+                    tooltip.addLine("§7（样板未含不消耗输入，按消耗物品匹配）");
+                    if (match.candidateCount > 1) {
+                        tooltip.addLine("§e候选配方 " + match.candidateCount + " 条，已取第一条（建议在样板里带上电路）");
+                    }
+                }
                 break;
             default:
                 break;
