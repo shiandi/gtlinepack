@@ -39,7 +39,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private static final int SHOWN_PER_PAGE = 5;
     private static final int ROW_HEIGHT = SLOT_SIZE;
     private static final int BLOCK_HEIGHT = SLOT_SIZE * 2;
-    private static final int BLOCK_GAP = 6;
+    private static final int BLOCK_GAP = 4;
 
     private static final int TIER_X = 18;
     private static final int TIER_WIDTH = 30;
@@ -118,7 +118,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 .textAlign(Alignment.CenterLeft));
         board.child(
             new ButtonWidget<>().size(SLOT_SIZE, SLOT_SIZE)
-                .left(SLOT_SIZE + 48)
+                .left(SLOT_SIZE + 30)
                 .top(pageRowY)
                 .onMouseTapped(b -> {
                     controller.nextPage();
@@ -312,7 +312,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     @Override
     protected int getBasePanelWidth() {
         // 内容宽：机器/等级/样板 + 输入输出各 9 物品 + 6 流体
-        return super.getBasePanelWidth() + (BOARD_WIDTH - 176);
+        return super.getBasePanelWidth() + (BOARD_WIDTH - 176) + 24;
     }
 
     @Override
