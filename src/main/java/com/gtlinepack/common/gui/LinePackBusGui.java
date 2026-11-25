@@ -7,6 +7,7 @@ import net.minecraftforge.fluids.FluidStack;
 
 import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.RichTooltip;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.widget.ParentWidget;
@@ -18,6 +19,7 @@ import com.cleanroommc.modularui.widgets.slot.ItemSlot;
 import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import com.gtlinepack.common.machine.MachineRecognition;
 import com.gtlinepack.common.machine.PatternInfo;
+import com.gtlinepack.common.machine.RecipeMatch;
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
 
 import gregtech.common.gui.modularui.hatch.base.MTEHatchBaseGui;
@@ -56,6 +58,8 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private final PatternInfo[] cachedPatternInfo = new PatternInfo[MTEHatchLinePackBus.MODULE_SLOTS];
     private final ItemStack[] cachedMachineStack = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
     private final String[] cachedTierText = new String[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final PatternInfo[] cachedMatchBase = new PatternInfo[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final RecipeMatch[] cachedMatch = new RecipeMatch[MTEHatchLinePackBus.MODULE_SLOTS];
 
     public LinePackBusGui(MTEHatchLinePackBus hatch) {
         super(hatch);
@@ -154,6 +158,14 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 .height(ROW_HEIGHT)
                 .left(TIER_X)
                 .top(0)
+                .textAlign(Alignment.CenterLeft)
+                .tooltipDynamic(tooltip -> appendMatchTooltip(tooltip, index)));
+        // 第 2 行等级列：配方匹配状态（✓/✗）
+        block.child(
+            new TextWidget<>(IKey.dynamic(() -> matchStatusText(index))).width(TIER_WIDTH)
+                .height(ROW_HEIGHT)
+                .left(TIER_X)
+                .top(SLOT_SIZE)
                 .textAlign(Alignment.CenterLeft));
         block.child(
             new ItemSlot().size(SLOT_SIZE, SLOT_SIZE)
@@ -265,6 +277,80 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     .getWorld();
         } catch (Throwable t) {
             return null;
+        }
+    }
+
+    /** 配方匹配结果（按样板缓存，只在样板变化时重算一次）。 */
+    private RecipeMatch recipeMatch(int module) {
+        PatternInfo info = patternInfo(module);
+        if (info == null) {
+            cachedMatchBase[module] = null;
+            cachedMatch[module] = null;
+            return null;
+        }
+        if (cachedMatchBase[module] == info) return cachedMatch[module];
+        ItemStack machineStack = machine.getStackInSlot(machine.moduleSlot(module));
+        gregtech.api.interfaces.metatileentity.IMetaTileEntity mte = null;
+        try {
+            if (machineStack != null) {
+                mte = gregtech.common.blocks.ItemMachines.getMetaTileEntity(machineStack);
+            }
+        } catch (Throwable ignored) {}
+        cachedMatchBase[module] = info;
+        cachedMatch[module] = RecipeMatch.match(info, mte, worldSafe());
+        return cachedMatch[module];
+    }
+
+    private String matchStatusText(int module) {
+        if (machine.getStackInSlot(machine.patternSlot(module)) == null) return "";
+        RecipeMatch match = recipeMatch(module);
+        if (match == null) return "§c✗";
+        if (match.status == RecipeMatch.Status.OK) return "§a✓";
+        return "§c✗";
+    }
+
+    private void appendMatchTooltip(RichTooltip tooltip, int module) {
+        itemStackTooltip(tooltip, module);
+    }
+
+    private void itemStackTooltip(RichTooltip tooltip, int module) {
+        ItemStack machineStack = machine.getStackInSlot(machine.moduleSlot(module));
+        if (machineStack != null) {
+            MachineRecognition.Result result = MachineRecognition.validate(machineStack);
+            if (result.ok()) {
+                tooltip.addLine("§f" + result.machineName + " §7等级 " + result.tierName());
+            } else {
+                tooltip.addLine("§c" + result.reason());
+            }
+        }
+        ItemStack patternStack = machine.getStackInSlot(machine.patternSlot(module));
+        if (patternStack == null) {
+            tooltip.addLine("§8样板槽为空");
+            return;
+        }
+        RecipeMatch match = recipeMatch(module);
+        if (match == null) {
+            tooltip.addLine("§c样板无法解析");
+            return;
+        }
+        switch (match.status) {
+            case NO_MAP:
+                tooltip.addLine("§c找不到配方池（机器或样板 NBT 未提供）");
+                return;
+            case NO_MATCH:
+                tooltip.addLine("§c没有匹配到机器配方池里的配方");
+                return;
+            case OK:
+                tooltip.addLine("§a配方：§f" + match.recipeName);
+                tooltip.addLine(
+                    "§7电压：§e" + match
+                        .tierName() + " §7(§f" + match.recipe.mEUt + " EU/t§7)  耗时：§f" + match.recipe.mDuration + "t");
+                if (match.recipe.mSpecialValue != 0) {
+                    tooltip.addLine("§7特殊值：§f" + match.recipe.mSpecialValue);
+                }
+                break;
+            default:
+                break;
         }
     }
 

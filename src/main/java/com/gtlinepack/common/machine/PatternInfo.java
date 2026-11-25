@@ -31,6 +31,8 @@ public final class PatternInfo {
     public final List<ItemStack> itemOutputs = new ArrayList<>();
     public final List<FluidStack> fluidInputs = new ArrayList<>();
     public final List<FluidStack> fluidOutputs = new ArrayList<>();
+    /** 样板 NBT 里携带的配方池提示（Ultimate Pattern: tenkeitechPatternMode.recipeMap）。 */
+    public String recipeMapHint;
 
     private PatternInfo() {}
 
@@ -47,6 +49,7 @@ public final class PatternInfo {
             ICraftingPatternDetails details = ((ICraftingPatternItem) stack.getItem()).getPatternForItem(stack, world);
             if (details == null) return null;
             PatternInfo info = new PatternInfo();
+            info.recipeMapHint = readMapHint(stack);
             // 优先走 AEStack 通道：Ultimate Pattern（tenkeitechPatternMode）的流体在 IAEStack 里，
             // 只读 IAEItemStack 会丢掉流体（表现为"没有任何显示"）。
             boolean usedAE = collectAE(details.getCondensedAEInputs(), info.itemInputs, info.fluidInputs)
@@ -59,6 +62,19 @@ public final class PatternInfo {
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    private static String readMapHint(ItemStack stack) {
+        try {
+            NBTTagCompound tag = stack.getTagCompound();
+            if (tag == null) return null;
+            if (tag.hasKey("tenkeitechPatternMode")) {
+                NBTTagCompound mode = tag.getCompoundTag("tenkeitechPatternMode");
+                if (mode.hasKey("recipeMap")) return mode.getString("recipeMap");
+            }
+            if (tag.hasKey("recipeMap")) return tag.getString("recipeMap");
+        } catch (Throwable ignored) {}
+        return null;
     }
 
     /** 读取 IAEStack 通道（支持物品 + 流体）。返回是否读到任何内容。 */
