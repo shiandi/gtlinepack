@@ -62,6 +62,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private final RecipeMatch[] cachedMatch = new RecipeMatch[MTEHatchLinePackBus.MODULE_SLOTS];
     private final int[] cachedCircuitForMatch = new int[MTEHatchLinePackBus.MODULE_SLOTS];
     private final ItemStack[] cachedAuxForMatch = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final ItemStack[] cachedMachineForMatch = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
     private final CircuitSlotHandler circuitHandler;
 
     public LinePackBusGui(MTEHatchLinePackBus hatch) {
@@ -357,6 +358,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         cachedMatchBase[module] = info;
         cachedCircuitForMatch[module] = machine.moduleCircuit[module];
         cachedAuxForMatch[module] = auxNow;
+        cachedMachineForMatch[module] = machineStack;
         java.util.List<ItemStack> provided = new java.util.ArrayList<>();
         if (auxNow != null) provided.add(auxNow);
         cachedMatch[module] = RecipeMatch.match(info, mte, worldSafe(), machine.moduleCircuit[module], provided);
