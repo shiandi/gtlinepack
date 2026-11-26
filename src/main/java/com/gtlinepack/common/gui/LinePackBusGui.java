@@ -316,7 +316,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         gregtech.api.interfaces.metatileentity.IMetaTileEntity mte = null;
         try {
             if (machineStack != null) {
-                mte = gregtech.common.blocks.ItemMachines.getMetaTileEntity(machineStack);
+                mte = MachineRecognition.resolve(machineStack);
             }
         } catch (Throwable ignored) {}
         cachedMatchBase[module] = info;

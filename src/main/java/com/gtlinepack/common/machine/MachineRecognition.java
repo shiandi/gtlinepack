@@ -4,10 +4,12 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Locale;
 
+import net.minecraft.block.Block;
 import net.minecraft.item.ItemStack;
 
 import com.gtlinepack.Config;
 
+import gregtech.api.GregTechAPI;
 import gregtech.api.enums.GTValues;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEBasicMachine;
@@ -45,17 +47,26 @@ public final class MachineRecognition {
         public final String identifier;
 
         private Result(Status status, String machineName, int tier, String identifier) {
+            this(status, machineName, tier, identifier, null);
+        }
+
+        private Result(Status status, String machineName, int tier, String identifier, String diagOverride) {
             this.status = status;
             this.machineName = machineName;
             this.tier = tier;
             this.identifier = identifier;
+            this.diag = diagOverride;
         }
+
+        /** 附加诊断文本（可为 null）。 */
+        private final String diag;
 
         public boolean ok() {
             return status == Status.OK;
         }
 
         public String reason() {
+            if (diag != null) return diag;
             switch (status) {
                 case NOT_GT:
                     return "不是 GT 机器";
@@ -84,9 +95,67 @@ public final class MachineRecognition {
         }
     }
 
+    /**
+     * 从物品解析 MTE。依次尝试：
+     * 1. GT 官方 ItemMachines 路径；
+     * 2. damage 直查 METATILEENTITIES（addon 自带 ItemBlock 但沿用 ID 的情况）；
+     * 3. sMachineIDs 表：方块级 ID 偏移 + damage（部分优化 mod 把机器拆成独立方块）；
+     * 4. 常见 NBT 键存 ID 的情况。
+     */
+    public static IMetaTileEntity resolve(ItemStack stack) {
+        if (stack == null) return null;
+        try {
+            IMetaTileEntity mte = ItemMachines.getMetaTileEntity(stack);
+            if (mte != null) return mte;
+        } catch (Throwable ignored) {}
+        int damage = stack.getItemDamage();
+        boolean blockItem = Block.getBlockFromItem(stack.getItem()) != null;
+        if (blockItem && damage >= 0 && damage < GregTechAPI.METATILEENTITIES.length) {
+            IMetaTileEntity direct = GregTechAPI.METATILEENTITIES[damage];
+            if (direct != null) return direct;
+        }
+        try {
+            Block block = Block.getBlockFromItem(stack.getItem());
+            if (block != null && GregTechAPI.sMachineIDs != null && GregTechAPI.sMachineIDs.containsKey(block)) {
+                int id = GregTechAPI.sMachineIDs.get(block)
+                    .intValue() + damage;
+                if (id >= 0 && id < GregTechAPI.METATILEENTITIES.length) {
+                    IMetaTileEntity mte = GregTechAPI.METATILEENTITIES[id];
+                    if (mte != null) return mte;
+                }
+            }
+        } catch (Throwable ignored) {}
+        try {
+            net.minecraft.nbt.NBTTagCompound tag = stack.getTagCompound();
+            if (tag != null && Block.getBlockFromItem(stack.getItem()) != null) {
+                for (String key : new String[] { "ID", "id", "MachineID", "MetaID", "mteID" }) {
+                    if (tag.hasKey(key)) {
+                        int id = tag.getInteger(key);
+                        if (id >= 0 && id < GregTechAPI.METATILEENTITIES.length) {
+                            IMetaTileEntity mte = GregTechAPI.METATILEENTITIES[id];
+                            if (mte != null) return mte;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
     public static Result validate(ItemStack stack) {
-        IMetaTileEntity mte = ItemMachines.getMetaTileEntity(stack);
-        if (mte == null) return new Result(Status.NOT_GT, null, -1, null);
+        IMetaTileEntity mte = resolve(stack);
+        if (mte == null) {
+            String diag = "不是 GT 机器";
+            try {
+                diag = diag + "（物品:"
+                    + stack.getItem()
+                        .getUnlocalizedName()
+                    + " meta:"
+                    + stack.getItemDamage()
+                    + "）";
+            } catch (Throwable ignored) {}
+            return new Result(Status.NOT_GT, null, -1, null, diag);
+        }
 
         String className = mte.getClass()
             .getName();
