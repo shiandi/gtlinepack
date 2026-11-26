@@ -87,6 +87,27 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
         return super.getSlotLimit(slot);
     }
 
+    /** 本仓不使用 GT 原生"总线级电路槽"，电路按模块虚拟化（见 CircuitSelectorWidget）。 */
+    @Override
+    public boolean allowSelectCircuit() {
+        return false;
+    }
+
+    /**
+     * 父类默认 getCircuitSlot() = getSlots(mTier) = (1+1)^2 = 4，会把机器槽 4 当成幽灵电路槽
+     * （isValidSlot=false、自动化拒绝放入）。指到保留槽 31，杜绝冲突。
+     */
+    @Override
+    public int getCircuitSlot() {
+        return TOTAL_SLOTS - 1;
+    }
+
+    /** 0..29（机器/样板/辅助）为有效槽；30/31 保留。 */
+    @Override
+    public boolean isValidSlot(int aIndex) {
+        return aIndex >= 0 && aIndex < USED_SLOTS;
+    }
+
     @Override
     public boolean allowPutStack(IGregTechTileEntity aBaseMetaTileEntity, int aIndex, ForgeDirection side,
         ItemStack aStack) {

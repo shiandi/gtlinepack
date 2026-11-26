@@ -9,7 +9,6 @@ import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.RichTooltip;
 import com.cleanroommc.modularui.utils.Alignment;
-import com.cleanroommc.modularui.value.sync.IntSyncValue;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
@@ -63,10 +62,11 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private final RecipeMatch[] cachedMatch = new RecipeMatch[MTEHatchLinePackBus.MODULE_SLOTS];
     private final int[] cachedCircuitForMatch = new int[MTEHatchLinePackBus.MODULE_SLOTS];
     private final ItemStack[] cachedAuxForMatch = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
-    private final IntSyncValue[] circuitSync = new IntSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final CircuitSlotHandler circuitHandler;
 
     public LinePackBusGui(MTEHatchLinePackBus hatch) {
         super(hatch);
+        this.circuitHandler = new CircuitSlotHandler(hatch);
     }
 
     @Override
@@ -75,14 +75,6 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         syncManager.registerSlotGroup("gtlinepack_modules", 1);
         syncManager.registerSlotGroup("gtlinepack_patterns", 1);
         syncManager.registerSlotGroup("gtlinepack_aux", 1);
-        for (int i = 0; i < MTEHatchLinePackBus.MODULE_SLOTS; i++) {
-            final int index = i;
-            IntSyncValue circuit = new IntSyncValue(
-                () -> machine.moduleCircuit[index],
-                value -> machine.moduleCircuit[index] = value).allowC2S();
-            circuitSync[i] = circuit;
-            syncManager.syncValue("gtlinepack_circuit_" + i, circuit);
-        }
     }
 
     @Override
@@ -195,9 +187,9 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 .top(SLOT_SIZE)
                 .slot(new ModularSlot(machine.inventoryHandler, machine.auxSlot(index)).slotGroup("gtlinepack_aux")));
 
-        // 第 2 行：电路选择器（仿 GT 幽灵电路槽：滚轮/Shift+左键选择）
+        // 第 2 行：电路选择器（GT 原生幽灵电路槽管线：滚轮/点击/Shift+左键面板）
         block.child(
-            new CircuitSelectorWidget(index, circuitSync[index], syncManager).left(PATTERN_X)
+            new CircuitSelectorWidget(machine, index, circuitHandler, syncManager).left(PATTERN_X)
                 .top(SLOT_SIZE));
 
         // 第 1 行：输入
