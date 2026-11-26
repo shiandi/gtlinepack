@@ -46,6 +46,12 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     public int clientPage = 0;
     /** 每模块电路配置号（0 = 自动；1..24 指定编程电路配置）。 */
     public final int[] moduleCircuit = new int[MODULE_SLOTS];
+    /** 每模块启用状态（false = 停用，调度器跳过，用于防止前线配方抢料）。 */
+    public final boolean[] moduleEnabled = new boolean[MODULE_SLOTS];
+
+    {
+        java.util.Arrays.fill(moduleEnabled, true);
+    }
 
     public MTEHatchLinePackBus(int aID, String aName, String aNameRegional) {
         super(aID, aName, aNameRegional, 1, TOTAL_SLOTS);
@@ -65,6 +71,7 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
         NBTTagCompound circuitTag = new NBTTagCompound();
         for (int i = 0; i < MODULE_SLOTS; i++) {
             if (moduleCircuit[i] != 0) circuitTag.setInteger("c" + i, moduleCircuit[i]);
+            if (!moduleEnabled[i]) circuitTag.setBoolean("off" + i, true);
         }
         aNBT.setTag("gtlinepack_circuits", circuitTag);
     }
@@ -77,6 +84,7 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
         NBTTagCompound circuitTag = aNBT.getCompoundTag("gtlinepack_circuits");
         for (int i = 0; i < MODULE_SLOTS; i++) {
             moduleCircuit[i] = circuitTag.getInteger("c" + i);
+            moduleEnabled[i] = !circuitTag.getBoolean("off" + i);
         }
     }
 

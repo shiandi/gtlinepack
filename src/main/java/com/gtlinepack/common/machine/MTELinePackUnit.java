@@ -4,12 +4,17 @@ import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlock;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.transpose;
 import static gregtech.api.util.GTStructureUtility.buildHatchAdder;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Random;
 import java.util.function.ToLongFunction;
 
 import net.minecraft.item.ItemStack;
+import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.fluids.FluidStack;
 
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
@@ -25,6 +30,7 @@ import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.ICasingTextureProvider;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEEnhancedMultiBlockBase;
+import gregtech.api.metatileentity.implementations.MTEHatch;
 import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
 import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
@@ -57,6 +63,12 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     /** 模块仓：存放机器模块（M3c）。 */
     public final java.util.ArrayList<MTEHatchLinePackBus> mModuleBuses = new java.util.ArrayList<>();
+
+    private static final Random mRandom = new Random();
+
+    /** 调度器运行模块（M3d）。 */
+    private final ArrayList<LineModule> mModules = new ArrayList<>();
+    private boolean mLevelsDirty = true;
 
     private static final String STRUCTURE_PIECE_MAIN = "main";
     private static final int CASING_META = 0;
@@ -143,15 +155,343 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         return false;
     }
 
-    /** M3b 还没有配方：直接返回空，等调度器接入后替换。 */
+    /** 配方由模块各自匹配，控制器本身无单一配方池。 */
     @Override
     public RecipeMap<?> getRecipeMap() {
         return null;
     }
 
+    /** 调度器自管进度（onPostTick），不使用 GT 单配方流程。 */
     @Override
     public CheckRecipeResult checkProcessing() {
         return CheckRecipeResultRegistry.NO_RECIPE;
+    }
+
+    // ==================== M3d 调度器 v1 ====================
+
+    @Override
+    public void onPostTick(IGregTechTileEntity aBaseMetaTileEntity, long aTick) {
+        super.onPostTick(aBaseMetaTileEntity, aTick);
+        if (aBaseMetaTileEntity.isClientSide() || !mMachine) return;
+        if (!isAllowedToWork()) return;
+
+        World world = aBaseMetaTileEntity.getWorld();
+        syncModules(world);
+        if (mLevelsDirty) {
+            computeLevels();
+            mLevelsDirty = false;
+        }
+
+        boolean anyRunning = false;
+        for (LineModule mod : mModules) {
+            if (mod.running && tickRunning(mod)) anyRunning = true;
+        }
+        if (aTick % 3 == 0) startModules();
+        flushHold();
+        aBaseMetaTileEntity.setActive(anyRunning || hasHold());
+    }
+
+    private void syncModules(World world) {
+        // 结构内模块仓数量 = 模块上限；每 (bus,row) 一个模块，对象保持稳定
+        int want = mModuleBuses.size() * MTEHatchLinePackBus.MODULE_SLOTS;
+        if (mModules.size() != want) {
+            mModules.clear();
+            for (MTEHatchLinePackBus bus : mModuleBuses) {
+                for (int row = 0; row < MTEHatchLinePackBus.MODULE_SLOTS; row++) {
+                    mModules.add(new LineModule(bus, row));
+                }
+            }
+            mLevelsDirty = true;
+            return;
+        }
+        for (LineModule mod : mModules) {
+            if (mod.refreshConfig(world)) mLevelsDirty = true;
+            if (!mod.matchOk() && mod.running) mod.stop();
+        }
+    }
+
+    /** 拓扑层级：只吃外部原料的模块 = 0；有上游产物的 = 上游最大层 + 1。 */
+    private void computeLevels() {
+        for (LineModule mod : mModules) mod.level = 0;
+        boolean changed = true;
+        int guard = mModules.size() + 2;
+        while (changed && guard-- > 0) {
+            changed = false;
+            for (LineModule mod : mModules) {
+                if (!mod.matchOk()) continue;
+                int level = mod.level;
+                for (LineModule producer : mModules) {
+                    if (producer == mod || !producer.matchOk() || producer.level >= mod.level + 1000) continue;
+                    if (feeds(mod, producer)) {
+                        int cand = producer.level + 1;
+                        if (cand > level) {
+                            level = Math.min(cand, mModules.size());
+                            changed = true;
+                        }
+                    }
+                }
+                mod.level = level;
+            }
+        }
+        // 按层级排序一次（开始尝试时用）
+        mModules.sort(Comparator.comparingInt(m -> m.level));
+    }
+
+    /** producer 的产物是否被 consumer 需要（任意一个输入匹配）。 */
+    private static boolean feeds(LineModule consumer, LineModule producer) {
+        gregtech.api.util.GTRecipe need = consumer.match.recipe;
+        gregtech.api.util.GTRecipe give = producer.match.recipe;
+        if (need == null || give == null) return false;
+        if (need.mInputs != null && give.mOutputs != null) {
+            for (ItemStack out : give.mOutputs) {
+                if (out == null) continue;
+                for (ItemStack in : need.mInputs) {
+                    if (in != null && LineModule.itemMatches(out, in)) return true;
+                }
+            }
+        }
+        if (need.mFluidInputs != null && give.mFluidOutputs != null) {
+            for (FluidStack out : give.mFluidOutputs) {
+                if (out == null) continue;
+                for (FluidStack in : need.mFluidInputs) {
+                    if (in != null && in.getFluid() == out.getFluid()) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** 推进运行中的模块；完成时产物入 hold。返回是否仍运行。 */
+    private boolean tickRunning(LineModule mod) {
+        long eu = mod.match.recipe.mEUt;
+        if (eu > 0 && !drainEnergyInput(eu)) {
+            mod.state = LineModule.State.NO_POWER;
+            return true; // 保持运行标志，等电
+        }
+        mod.state = LineModule.State.RUNNING;
+        mod.progress++;
+        if (mod.progress < mod.duration) return true;
+        // 完成：产物入 hold（下一 tick 路由）
+        gregtech.api.util.GTRecipe r = mod.match.recipe;
+        if (r.mOutputs != null) {
+            for (int oi = 0; oi < r.mOutputs.length; oi++) {
+                ItemStack out = r.mOutputs[oi];
+                if (out == null || out.stackSize <= 0) continue;
+                int chance = chanceAt(r, oi);
+                if (chance < 10000 && mRandom.nextInt(10000) >= chance) continue;
+                mod.holdItems.add(out.copy());
+            }
+        }
+        if (r.mFluidOutputs != null) {
+            for (FluidStack out : r.mFluidOutputs) {
+                if (out != null && out.amount > 0) mod.holdFluids.add(out.copy());
+            }
+        }
+        if (mod.holdItems.size() > 128) mod.holdItems.subList(128, mod.holdItems.size())
+            .clear();
+        if (mod.holdFluids.size() > 32) mod.holdFluids.subList(32, mod.holdFluids.size())
+            .clear();
+
+        mod.stop();
+        mod.state = LineModule.State.IDLE;
+        return false;
+    }
+
+    /** 按拓扑层级从前到后尝试启动（前线配方优先拿料）。 */
+    private void startModules() {
+        for (LineModule mod : mModules) {
+            if (mod.running || !mod.matchOk() || !mod.holdEmpty()) continue;
+            if (tryStart(mod)) {
+                // started
+            }
+        }
+    }
+
+    private boolean tryStart(LineModule mod) {
+        gregtech.api.util.GTRecipe r = mod.match.recipe;
+        // 1) 模拟消耗
+        if (r.mInputs != null) {
+            for (ItemStack in : r.mInputs) {
+                if (in == null) continue;
+                if (in.stackSize <= 0) {
+                    if (!hasNonConsumed(mod, in)) return markStarved(mod);
+                } else if (!depleteInput(in, true)) return markStarved(mod);
+            }
+        }
+        if (r.mFluidInputs != null) {
+            for (FluidStack in : r.mFluidInputs) {
+                if (in != null && !depleteInput(in, true)) return markStarved(mod);
+            }
+        }
+        // 2) 实际消耗
+        if (r.mInputs != null) {
+            for (ItemStack in : r.mInputs) {
+                if (in == null || in.stackSize <= 0) continue; // 不消耗输入不扣
+                depleteInput(in, false);
+            }
+        }
+        if (r.mFluidInputs != null) {
+            for (FluidStack in : r.mFluidInputs) {
+                if (in != null) depleteInput(in, false);
+            }
+        }
+        mod.running = true;
+        mod.progress = 0;
+        mod.duration = Math.max(1, r.mDuration);
+        mod.euPerTick = Math.max(0, r.mEUt);
+        mod.state = LineModule.State.RUNNING;
+        return true;
+    }
+
+    private static int indexOf(ItemStack[] arr, ItemStack target) {
+        for (int i = 0; i < arr.length; i++) {
+            if (arr[i] == target) return i;
+        }
+        return 0;
+    }
+
+    private static int chanceAt(gregtech.api.util.GTRecipe r, int idx) {
+        try {
+            if (r.mOutputChances != null && idx >= 0 && idx < r.mOutputChances.length) {
+                return r.mOutputChances[idx];
+            }
+        } catch (Throwable ignored) {}
+        return 10000;
+    }
+
+    private boolean markStarved(LineModule mod) {
+        mod.state = LineModule.State.STARVED;
+        return false;
+    }
+
+    /** 不消耗输入：模块辅助槽 或 输入总线里存在同物品（不扣）。 */
+    private boolean hasNonConsumed(LineModule mod, ItemStack need) {
+        ItemStack aux = mod.bus.getStackInSlot(mod.bus.auxSlot(mod.row));
+        if (aux != null && LineModule.itemMatches(aux, need)) return true;
+        for (MTEHatchInputBus hatch : mInputBusses) {
+            if (hatch == null || !hatch.isValid()) continue;
+            for (int i = 0; i < hatch.getSizeInventory(); i++) {
+                ItemStack slot = hatch.getStackInSlot(i);
+                if (slot != null && LineModule.itemMatches(slot, need)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** 把 hold 产物路由：下游需要的 → 输入总线池；其余 → 输出总线。 */
+    private void flushHold() {
+        for (LineModule mod : mModules) {
+            flushItems(mod);
+            flushFluids(mod);
+        }
+    }
+
+    private void flushItems(LineModule mod) {
+        for (int i = mod.holdItems.size() - 1; i >= 0; i--) {
+            ItemStack stack = mod.holdItems.get(i);
+            boolean wanted = hasDownstreamNeed(stack);
+            if (wanted && insertIntoBusPools(mInputBusses, stack, false)) {
+                mod.holdItems.remove(i);
+                continue;
+            }
+            if (insertIntoBusPools(mOutputBusses, stack, false)) {
+                mod.holdItems.remove(i);
+            }
+        }
+    }
+
+    private void flushFluids(LineModule mod) {
+        for (int i = mod.holdFluids.size() - 1; i >= 0; i--) {
+            FluidStack fluid = mod.holdFluids.get(i);
+            boolean wanted = hasDownstreamFluidNeed(fluid);
+            if (wanted && fillFluidInto(mInputHatches, fluid)) {
+                mod.holdFluids.remove(i);
+                continue;
+            }
+            if (fillFluidInto(mOutputHatches, fluid)) {
+                mod.holdFluids.remove(i);
+            }
+        }
+    }
+
+    private boolean hasHold() {
+        for (LineModule mod : mModules) {
+            if (!mod.holdEmpty()) return true;
+        }
+        return false;
+    }
+
+    private boolean hasDownstreamNeed(ItemStack stack) {
+        for (LineModule other : mModules) {
+            if (!other.matchOk() || other.match.recipe.mInputs == null) continue;
+            for (ItemStack in : other.match.recipe.mInputs) {
+                if (in != null && LineModule.itemMatches(stack, in)) return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasDownstreamFluidNeed(FluidStack fluid) {
+        for (LineModule other : mModules) {
+            if (!other.matchOk() || other.match.recipe.mFluidInputs == null) continue;
+            for (FluidStack in : other.match.recipe.mFluidInputs) {
+                if (in != null && in.getFluid() == fluid.getFluid()) return true;
+            }
+        }
+        return false;
+    }
+
+    /** 物品插入仓组：先叠加后空槽（IMetaTileEntity 即 ISidedInventory）。 */
+    private boolean insertIntoBusPools(List<? extends MTEHatch> hatches, ItemStack stack, boolean simulate) {
+        int max = stack.getMaxStackSize();
+        for (MTEHatch hatch : hatches) {
+            if (hatch == null || !hatch.isValid()) continue;
+            for (int i = 0; i < hatch.getSizeInventory(); i++) {
+                ItemStack slot = hatch.getStackInSlot(i);
+                if (slot == null) continue;
+                if (
+                    slot.getItem() == stack.getItem() && slot.getItemDamage() == stack.getItemDamage()
+                        && ItemStack.areItemStackTagsEqual(slot, stack)
+                        && slot.stackSize + stack.stackSize <= max
+                ) {
+                    if (!simulate) {
+                        slot.stackSize += stack.stackSize;
+                        hatch.setInventorySlotContents(i, slot);
+                    }
+                    return true;
+                }
+            }
+        }
+        for (MTEHatch hatch : hatches) {
+            if (hatch == null || !hatch.isValid()) continue;
+            for (int i = 0; i < hatch.getSizeInventory(); i++) {
+                if (hatch.getStackInSlot(i) == null) {
+                    if (!simulate) hatch.setInventorySlotContents(i, stack.copy());
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** 流体入罐：IFluidHandler.fill 先整体模拟再执行，支持跨仓拆填。 */
+    private boolean fillFluidInto(List<? extends MTEHatch> hatches, FluidStack fluid) {
+        int remaining = fluid.amount;
+        for (MTEHatch hatch : hatches) {
+            if (hatch == null || !hatch.isValid()) continue;
+            int accepted = hatch.fill(ForgeDirection.UNKNOWN, new FluidStack(fluid.getFluid(), remaining), false);
+            remaining -= accepted;
+            if (remaining <= 0) break;
+        }
+        if (remaining > 0) return false;
+        remaining = fluid.amount;
+        for (MTEHatch hatch : hatches) {
+            if (remaining <= 0) break;
+            if (hatch == null || !hatch.isValid()) continue;
+            int accepted = hatch.fill(ForgeDirection.UNKNOWN, new FluidStack(fluid.getFluid(), remaining), true);
+            remaining -= accepted;
+        }
+        return remaining <= 0;
     }
 
     @Override

@@ -9,6 +9,7 @@ import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.RichTooltip;
 import com.cleanroommc.modularui.utils.Alignment;
+import com.cleanroommc.modularui.value.sync.IntSyncValue;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
@@ -64,6 +65,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private final ItemStack[] cachedAuxForMatch = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
     private final ItemStack[] cachedMachineForMatch = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
     private final CircuitSlotHandler circuitHandler;
+    private final IntSyncValue[] enabledSync = new IntSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
 
     public LinePackBusGui(MTEHatchLinePackBus hatch) {
         super(hatch);
@@ -76,6 +78,21 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         syncManager.registerSlotGroup("gtlinepack_modules", 1);
         syncManager.registerSlotGroup("gtlinepack_patterns", 1);
         syncManager.registerSlotGroup("gtlinepack_aux", 1);
+        for (int i = 0; i < MTEHatchLinePackBus.MODULE_SLOTS; i++) {
+            final int index = i;
+            IntSyncValue en = new IntSyncValue(() -> machine.moduleEnabled[index] ? 1 : 0, value -> {
+                machine.moduleEnabled[index] = value != 0;
+                if (
+                    !machine.getBaseMetaTileEntity()
+                        .isClientSide()
+                ) {
+                    machine.getBaseMetaTileEntity()
+                        .markDirty();
+                }
+            }).allowC2S();
+            enabledSync[i] = en;
+            syncManager.syncValue("gtlinepack_enabled_" + i, en);
+        }
     }
 
     @Override
@@ -160,19 +177,13 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     new ModularSlot(machine.inventoryHandler, machine.moduleSlot(index))
                         .slotGroup("gtlinepack_modules")));
         block.child(
-            new TextWidget<>(IKey.dynamic(() -> tierText(index))).width(TIER_WIDTH)
+            new TextWidget<>(IKey.dynamic(() -> tierText(index) + matchStatusText(index))).width(TIER_WIDTH)
                 .height(ROW_HEIGHT)
                 .left(TIER_X)
                 .top(0)
                 .textAlign(Alignment.CenterLeft)
                 .tooltipDynamic(tooltip -> appendMatchTooltip(tooltip, index)));
         // 第 2 行等级列：配方匹配状态（✓/✗）
-        block.child(
-            new TextWidget<>(IKey.dynamic(() -> matchStatusText(index))).width(TIER_WIDTH)
-                .height(ROW_HEIGHT)
-                .left(TIER_X)
-                .top(SLOT_SIZE)
-                .textAlign(Alignment.CenterLeft));
         block.child(
             new ItemSlot().size(SLOT_SIZE, SLOT_SIZE)
                 .left(PATTERN_X)
@@ -181,6 +192,21 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     new ModularSlot(machine.inventoryHandler, machine.patternSlot(index))
                         .slotGroup("gtlinepack_patterns"))
                 .tooltipDynamic(tooltip -> appendPatternDiag(tooltip, index)));
+
+        // 第 2 行等级列下方：启停按钮（停用 = 调度器跳过这条配方，防止抢料）
+        block.child(
+            new ButtonWidget<>().size(TIER_WIDTH, SLOT_SIZE)
+                .left(TIER_X)
+                .top(SLOT_SIZE)
+                .onMouseTapped(button -> {
+                    enabledSync[index].setValue(machine.moduleEnabled[index] ? 0 : 1);
+                    return true;
+                })
+                .child(
+                    new TextWidget<>(IKey.dynamic(() -> machine.moduleEnabled[index] ? "§a运行中" : "§8已停用"))
+                        .width(TIER_WIDTH)
+                        .height(SLOT_SIZE)
+                        .textAlign(Alignment.Center)));
 
         // 第 2 行最左：不消耗输入（模具/电路）辅助槽——只用于配方匹配，不被消耗
         block.child(
