@@ -178,7 +178,8 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 .top(0)
                 .slot(
                     new ModularSlot(machine.inventoryHandler, machine.patternSlot(index))
-                        .slotGroup("gtlinepack_patterns")));
+                        .slotGroup("gtlinepack_patterns"))
+                .tooltipDynamic(tooltip -> appendPatternDiag(tooltip, index)));
 
         // 第 2 行最左：不消耗输入（模具/电路）辅助槽——只用于配方匹配，不被消耗
         block.child(
@@ -298,6 +299,40 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     }
 
     /** 配方匹配结果（按样板缓存，只在样板变化时重算一次）。 */
+    /** 临时诊断：样板槽客户端状态与解码结果。 */
+    private void appendPatternDiag(RichTooltip tooltip, int index) {
+        tooltip.clearText();
+        tooltip.addLine("§e样板槽诊断 #" + (index + 1));
+        ItemStack stack = null;
+        try {
+            stack = machine.getStackInSlot(machine.patternSlot(index));
+        } catch (Throwable t) {
+            tooltip.addLine("§c读取异常: " + t);
+        }
+        if (stack == null) {
+            tooltip.addLine("§8客户端: 空 (槽位" + machine.patternSlot(index) + ")");
+            return;
+        }
+        tooltip.addLine(
+            "§7客户端: " + stack
+                .getDisplayName() + " meta:" + stack.getItemDamage() + " tag:" + (stack.hasTagCompound() ? "Y" : "N"));
+        tooltip.addLine("§7isEncoded: " + PatternInfo.isEncodedPattern(stack));
+        PatternInfo info = patternInfo(index);
+        if (info == null) {
+            tooltip.addLine("§c解码: 失败(null)");
+        } else {
+            tooltip.addLine(
+                "§a解码: in=" + info.itemInputs.size()
+                    + "/"
+                    + info.fluidInputs.size()
+                    + " out="
+                    + info.itemOutputs.size()
+                    + "/"
+                    + info.fluidOutputs.size());
+            tooltip.addLine("§7map提示: " + (info.recipeMapHint == null ? "无" : info.recipeMapHint));
+        }
+    }
+
     private RecipeMatch recipeMatch(int module) {
         PatternInfo info = patternInfo(module);
         if (info == null) {
