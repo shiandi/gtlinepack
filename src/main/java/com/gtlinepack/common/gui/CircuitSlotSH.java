@@ -7,13 +7,16 @@ import net.minecraft.network.PacketBuffer;
 
 import com.cleanroommc.modularui.network.NetworkUtils;
 import com.cleanroommc.modularui.utils.MouseData;
+import com.cleanroommc.modularui.value.sync.IntSyncValue;
 import com.cleanroommc.modularui.value.sync.ItemSlotSH;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.value.sync.PhantomItemSlotSH;
 import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
 
 import gregtech.api.util.GTUtility;
 import gregtech.common.items.ItemIntegratedCircuit;
+import gregtech.common.modularui2.factory.SelectItemGuiBuilder;
 
 /**
  * 每模块电路幽灵槽的同步处理器（仿 GT {@code GhostCircuitSyncHandler}）。
@@ -30,11 +33,35 @@ public class CircuitSlotSH extends PhantomItemSlotSH {
 
     private final MTEHatchLinePackBus bus;
     private final int module;
+    /** 选择面板用：索引 0 == 配置 1，DESELECTED == 无（GT 原生口径）。 */
+    private final IntSyncValue indexSync;
 
     public CircuitSlotSH(ModularSlot slot, MTEHatchLinePackBus bus, int module) {
         super(slot);
         this.bus = bus;
         this.module = module;
+        this.indexSync = new IntSyncValue(() -> {
+            int c = bus.moduleCircuit[module];
+            return c > 0 ? c - 1 : SelectItemGuiBuilder.DESELECTED;
+        }, index -> {
+            try {
+                if (
+                    bus.getBaseMetaTileEntity() != null && !bus.getBaseMetaTileEntity()
+                        .isClientSide()
+                ) {
+                    setCircuitConfig(index == SelectItemGuiBuilder.DESELECTED ? 0 : index + 1);
+                }
+            } catch (Throwable ignored) {}
+        });
+    }
+
+    public IntSyncValue getIndexSync() {
+        return indexSync;
+    }
+
+    /** 必须在面板构建阶段调用（同 GT GhostCircuitSyncHandler）。 */
+    public void registerIndexSync(PanelSyncManager syncManager, String key) {
+        syncManager.syncValue(key, 0, indexSync);
     }
 
     @Override
