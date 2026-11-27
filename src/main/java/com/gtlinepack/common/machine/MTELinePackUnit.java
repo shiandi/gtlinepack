@@ -74,8 +74,10 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     private static final int CASING_META = 0;
     private static final int HINT_CASING = 1;
 
-    private static final String[][] SHAPE = new String[][] { { "CCC", "CCC", "CCC" }, { "C~C", "C-C", "CCC" },
-        { "CCC", "CCC", "CCC" } };
+    /** 5×5×5 中空：外壳 C 可被仓室替换，内部 3×3×3 空腔（-），控制器在正面中心 ~。 */
+    private static final String[][] SHAPE = new String[][] { { "CCCCC", "CCCCC", "CCCCC", "CCCCC", "CCCCC" },
+        { "CCCCC", "C---C", "C---C", "C---C", "CCCCC" }, { "CC~CC", "C---C", "C---C", "C---C", "CCCCC" },
+        { "CCCCC", "C---C", "C---C", "C---C", "CCCCC" }, { "CCCCC", "CCCCC", "CCCCC", "CCCCC", "CCCCC" } };
 
     private static final IStructureDefinition<MTELinePackUnit> STRUCTURE_DEFINITION = StructureDefinition
         .<MTELinePackUnit>builder()
@@ -113,18 +115,18 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     @Override
     public void construct(ItemStack stackSize, boolean hintsOnly) {
-        buildPiece(STRUCTURE_PIECE_MAIN, stackSize, hintsOnly, 1, 1, 0);
+        buildPiece(STRUCTURE_PIECE_MAIN, stackSize, hintsOnly, 2, 2, 0);
     }
 
     @Override
     public int survivalConstruct(ItemStack stackSize, int elementBudget, ISurvivalBuildEnvironment env) {
         if (mMachine) return -1;
-        return survivalBuildPiece(STRUCTURE_PIECE_MAIN, stackSize, 1, 1, 0, elementBudget, env, false, true);
+        return survivalBuildPiece(STRUCTURE_PIECE_MAIN, stackSize, 2, 2, 0, elementBudget, env, false, true);
     }
 
     @Override
     public boolean checkMachine(IGregTechTileEntity aBaseMetaTileEntity, ItemStack aStack) {
-        boolean piece = checkPiece(STRUCTURE_PIECE_MAIN, 1, 1, 0);
+        boolean piece = checkPiece(STRUCTURE_PIECE_MAIN, 2, 2, 0);
         boolean ok = piece && !mEnergyHatches.isEmpty() && !mModuleBuses.isEmpty();
         com.gtlinepack.GTLinePack.LOG.info(
             "[GTLinePack] checkMachine @ {}x{}y{}z: piece={} energy={} moduleBus={} inputBus={} outputBus={}",
@@ -505,9 +507,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         tt.addMachineType("Line Packager, GTLinePack")
             .addInfo("把一条产线打包进一个多方块结构。")
             .addInfo("当前为骨架版本：可以放置、成型、开界面。")
-            .beginStructureBlock(3, 3, 3, false)
+            .beginStructureBlock(5, 5, 5, false)
             .addController("Front center")
-            .addCasingInfoMin("Solid Steel Machine Casing", 23, false)
+            .addCasingInfoMin("Solid Steel Machine Casing", 90, false)
             .addEnergyHatch("Any casing", 1)
             .addInputBus("Any casing", 1)
             .addOutputBus("Any casing", 1)
