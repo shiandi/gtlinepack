@@ -15,7 +15,8 @@ import gregtech.api.recipe.RecipeMaps;
 /**
  * 主机 / 模块仓的组装机配方。
  * <p>
- * 每条配方用不同的集成电路配置号（1–6）防止串配方；材料按档位阶段可获取：
+ * 全部配方统一用冷僻的集成电路 #23（GT5U 组装机池仅沙岩磨光一条在用，输入输出不撞车），
+ * 配合各自不同的输入集合防串配方；材料按档位阶段可获取：
  * T1=LV（钢+LV电路），T2=HV（不锈钢+HV电路），T3=IV（钨钢+IV电路）。
  * 在 postInit 完成 MTE 注册（拿到 assignedIds）后调用。
  */
@@ -45,7 +46,7 @@ public final class GTLinePackRecipes {
                 new ItemStack(Blocks.chest, 1))
             .itemOutputs(busT1)
             .fluidInputs(Materials.Tin.getMolten(144))
-            .circuit(1)
+            .circuit(23)
             .duration(200)
             .eut(30)
             .addTo(RecipeMaps.assemblerRecipes);
@@ -60,7 +61,7 @@ public final class GTLinePackRecipes {
                     busT1)
                 .itemOutputs(busT2)
                 .fluidInputs(Materials.Aluminium.getMolten(144))
-                .circuit(2)
+                .circuit(23)
                 .duration(400)
                 .eut(480)
                 .addTo(RecipeMaps.assemblerRecipes);
@@ -76,7 +77,7 @@ public final class GTLinePackRecipes {
                     busT2)
                 .itemOutputs(busT3)
                 .fluidInputs(Materials.TungstenSteel.getMolten(144))
-                .circuit(3)
+                .circuit(23)
                 .duration(800)
                 .eut(7680)
                 .addTo(RecipeMaps.assemblerRecipes);
@@ -91,7 +92,7 @@ public final class GTLinePackRecipes {
                 steelPlate)
             .itemOutputs(hostT1)
             .fluidInputs(Materials.Tin.getMolten(144))
-            .circuit(4)
+            .circuit(23)
             .duration(300)
             .eut(30)
             .addTo(RecipeMaps.assemblerRecipes);
@@ -106,7 +107,7 @@ public final class GTLinePackRecipes {
                     hostT1)
                 .itemOutputs(hostT2)
                 .fluidInputs(Materials.Aluminium.getMolten(144))
-                .circuit(5)
+                .circuit(23)
                 .duration(600)
                 .eut(480)
                 .addTo(RecipeMaps.assemblerRecipes);
@@ -122,7 +123,7 @@ public final class GTLinePackRecipes {
                     hostT2)
                 .itemOutputs(hostT3)
                 .fluidInputs(Materials.TungstenSteel.getMolten(144))
-                .circuit(6)
+                .circuit(23)
                 .duration(1200)
                 .eut(7680)
                 .addTo(RecipeMaps.assemblerRecipes);

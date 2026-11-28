@@ -1214,11 +1214,6 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     }
 
     @Override
-    public boolean getDefaultHasMaintenanceChecks() {
-        return false;
-    }
-
-    @Override
     protected MultiblockTooltipBuilder createTooltip() {
         int idx = Math.max(0, Math.min(2, hostTier - 1));
         final MultiblockTooltipBuilder tt = new MultiblockTooltipBuilder();
