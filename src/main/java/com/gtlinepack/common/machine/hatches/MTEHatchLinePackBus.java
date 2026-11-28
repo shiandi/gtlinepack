@@ -58,8 +58,12 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     public final long[] clientModuleEUt = new long[MODULE_SLOTS];
     /** 控制器写入的每模块电力显示文本（电压档/超频/并行/EUt）。 */
     public final String[] clientPowerInfo = new String[MODULE_SLOTS];
-    /** 控制器写入的整机电力汇总文本。 */
+    /** 控制器写入的整机电力汇总文本（本仓口径）。 */
     public String clientPowerSummary = "";
+    /** 控制器写入：本仓所有可用配方一起运行的最大耗电 (EU/t)。 */
+    public long busPowerMax;
+    /** 控制器写入：本仓当前实际耗电 (EU/t)。 */
+    public long busPowerCurrent;
     /** 控制器写入的每模块完整诊断文本（机器/状态/缺料原因/电力，多行）。 */
     public final String[] clientModuleDiag = new String[MODULE_SLOTS];
 

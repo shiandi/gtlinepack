@@ -232,54 +232,65 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         maxVoltage = getMaxInputVoltage();
         maxAmps = getMaxInputAmps();
         maxEU = getMaxInputEu();
+        for (MTEHatchLinePackBus bus : mModuleBuses) {
+            bus.busPowerMax = 0;
+            bus.busPowerCurrent = 0;
+        }
         long draw = 0;
         for (LineModule mod : mModules) {
-            if (mod.running) draw += mod.euPerTick;
+            if (!mod.matchOk()) continue;
+            mod.bus.busPowerMax += mod.euPerTick; // 本仓所有配方一起跑的最大值
+            if (mod.running) {
+                draw += mod.euPerTick;
+                mod.bus.busPowerCurrent += mod.euPerTick;
+            }
         }
         currentDraw = draw;
         currentAmps = maxVoltage > 0 ? (draw + maxVoltage - 1) / maxVoltage : 0;
-        int running = 0;
-        for (LineModule mod : mModules) {
-            if (mod.running) running++;
-        }
         String vn = maxVoltage > 0 ? GTValues.VN[Math.min(GTUtility.getTier(maxVoltage), GTValues.VN.length - 1)] : "-";
-        // 紧凑版（模块仓底部条）
-        String compact = "§e" + vn
-            + " §f最大 "
-            + maxAmps
-            + "A/"
-            + maxEU
-            + "EU/t §a当前 "
-            + currentAmps
-            + "A/"
-            + currentDraw
-            + "EU/t";
-        // 完整版（主机界面，多行，统计所有模块仓）
-        String full = "§e整机供电 §f(" + mModuleBuses.size()
-            + " 模块仓 / "
-            + mModules.size()
-            + " 模块)\n"
-            + "§f电压档: §e"
-            + vn
-            + "\n"
-            + "§f最大输入: §e"
-            + maxAmps
-            + " A §f/ §e"
-            + maxEU
-            + " EU/t\n"
-            + "§f当前消耗: §a"
-            + currentAmps
-            + " A §f/ §a"
-            + currentDraw
-            + " EU/t\n"
-            + "§f运行模块: §a"
-            + running
-            + " §f/ "
-            + mModules.size();
-        this.powerSummaryText = full;
+        // 每个模块仓底部条：本仓口径（最大=本仓全部配方齐跑；当前=实际运行）
         for (MTEHatchLinePackBus bus : mModuleBuses) {
-            bus.clientPowerSummary = compact;
+            long busMaxA = maxVoltage > 0 ? (bus.busPowerMax + maxVoltage - 1) / maxVoltage : 0;
+            long busCurA = maxVoltage > 0 ? (bus.busPowerCurrent + maxVoltage - 1) / maxVoltage : 0;
+            bus.clientPowerSummary = "§f本仓最大 §e" + bus.busPowerMax
+                + " EU/t("
+                + busMaxA
+                + "A) §f当前 §a"
+                + bus.busPowerCurrent
+                + " EU/t("
+                + busCurA
+                + "A)";
         }
+        // 主机面板：总输入 + 当前 + 每个仓明细
+        StringBuilder full = new StringBuilder();
+        full.append("§e整机供电 §f电压档 ")
+            .append(vn)
+            .append("\n§f总输入上限: §e")
+            .append(maxAmps)
+            .append(" A / ")
+            .append(maxEU)
+            .append(" EU/t")
+            .append("\n§f当前总消耗: §a")
+            .append(currentAmps)
+            .append(" A / ")
+            .append(currentDraw)
+            .append(" EU/t")
+            .append("\n§e── 各模块仓 ──");
+        int bi = 0;
+        for (MTEHatchLinePackBus bus : mModuleBuses) {
+            bi++;
+            gregtech.api.interfaces.tileentity.IGregTechTileEntity bte = bus.getBaseMetaTileEntity();
+            String pos = bte == null ? "" : ("@" + bte.getXCoord() + "," + bte.getYCoord() + "," + bte.getZCoord());
+            full.append("\n§f仓")
+                .append(bi)
+                .append(pos)
+                .append(": §e最大 ")
+                .append(bus.busPowerMax)
+                .append(" §f/ §a当前 ")
+                .append(bus.busPowerCurrent)
+                .append(" §fEU/t");
+        }
+        this.powerSummaryText = full.toString();
     }
 
     private static String stateName(LineModule.State st) {
