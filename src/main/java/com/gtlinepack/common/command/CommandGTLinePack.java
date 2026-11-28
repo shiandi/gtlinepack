@@ -8,8 +8,10 @@ import net.minecraft.command.WrongUsageException;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ChatComponentText;
+import net.minecraft.util.MathHelper;
 
 import com.gtlinepack.common.machine.MTELinePackUnit;
+import com.gtlinepack.common.machine.PatternInfo;
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
 
 import gregtech.api.GregTechAPI;
@@ -26,7 +28,7 @@ public class CommandGTLinePack extends CommandBase {
 
     @Override
     public String getCommandUsage(ICommandSender sender) {
-        return "/gtlinepack give [controller|bus]";
+        return "/gtlinepack give [controller|bus] | dump";
     }
 
     @Override
@@ -42,7 +44,7 @@ public class CommandGTLinePack extends CommandBase {
     @Override
     public List<String> addTabCompletionOptions(ICommandSender sender, String[] args) {
         if (args.length == 1) {
-            return getListOfStringsMatchingLastWord(args, "give");
+            return getListOfStringsMatchingLastWord(args, "give", "dump");
         }
         if (args.length == 2 && "give".equals(args[0])) {
             return getListOfStringsMatchingLastWord(args, "controller", "bus");
@@ -50,10 +52,82 @@ public class CommandGTLinePack extends CommandBase {
         return null;
     }
 
+    /** 服务端直出：最近模块仓 30 个槽的真实内容 + 样板解码结果。 */
+    private void dumpNearestBus(ICommandSender sender) {
+        net.minecraft.entity.player.EntityPlayerMP player = getCommandSenderAsPlayer(sender);
+        int px = MathHelper.floor_double(player.posX);
+        int py = MathHelper.floor_double(player.posY);
+        int pz = MathHelper.floor_double(player.posZ);
+        MTEHatchLinePackBus best = null;
+        double bestDist = Double.MAX_VALUE;
+        int r = 8;
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dy = -r; dy <= r; dy++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    net.minecraft.tileentity.TileEntity te = player.worldObj.getTileEntity(px + dx, py + dy, pz + dz);
+                    if (!(te instanceof gregtech.api.interfaces.tileentity.IGregTechTileEntity gt)) continue;
+                    if (!(gt.getMetaTileEntity() instanceof MTEHatchLinePackBus bus)) continue;
+                    double d = dx * dx + dy * dy + dz * dz;
+                    if (d < bestDist) {
+                        bestDist = d;
+                        best = bus;
+                    }
+                }
+            }
+        }
+        if (best == null) {
+            player.addChatMessage(new ChatComponentText("§c附近 8 格内没有模块仓"));
+            return;
+        }
+        player.addChatMessage(
+            new ChatComponentText("§e[GTLP dump] 服务端仓内容 @ dist=" + bestDist + " invLen=" + best.getSizeInventory()));
+        for (int row = 0; row < MTEHatchLinePackBus.MODULE_SLOTS; row++) {
+            StringBuilder sb = new StringBuilder("§7行" + (row + 1) + " §f机器:");
+            ItemStack m = best.getStackInSlot(best.moduleSlot(row));
+            sb.append(m == null ? "无" : (m.getUnlocalizedName() + "@" + m.getItemDamage()));
+            sb.append(" §f样板:");
+            ItemStack p = best.getStackInSlot(best.patternSlot(row));
+            if (p == null) {
+                sb.append("无");
+            } else {
+                sb.append(p.getUnlocalizedName())
+                    .append("@")
+                    .append(p.getItemDamage())
+                    .append(" tag:")
+                    .append(p.hasTagCompound() ? "Y" : "N")
+                    .append(" enc:")
+                    .append(PatternInfo.isEncodedPattern(p) ? "Y" : "N");
+                PatternInfo info = PatternInfo.decode(
+                    p,
+                    best.getBaseMetaTileEntity()
+                        .getWorld());
+                sb.append(
+                    info == null ? " 解码:X"
+                        : (" 解码:OK i" + info.itemInputs.size()
+                            + "f"
+                            + info.fluidInputs.size()
+                            + "/o"
+                            + info.itemOutputs.size()
+                            + "f"
+                            + info.fluidOutputs.size()
+                            + " map="
+                            + (info.recipeMapHint == null ? "-" : info.recipeMapHint)));
+            }
+            sb.append(" §f辅助:");
+            ItemStack a = best.getStackInSlot(best.auxSlot(row));
+            sb.append(a == null ? "无" : a.getUnlocalizedName());
+            player.addChatMessage(new ChatComponentText(sb.toString()));
+        }
+    }
+
     @Override
     public void processCommand(ICommandSender sender, String[] args) {
         if (args.length == 0) {
             sender.addChatMessage(new ChatComponentText("GTLinePack 用法：" + getCommandUsage(sender)));
+            return;
+        }
+        if ("dump".equals(args[0])) {
+            dumpNearestBus(sender);
             return;
         }
         if ("give".equals(args[0])) {
