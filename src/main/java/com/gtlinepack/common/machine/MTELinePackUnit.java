@@ -654,13 +654,14 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     /** 不消耗输入：模块辅助槽 / 输入总线 / 双输入仓里存在同物品（都不扣）。 */
     private boolean hasNonConsumed(LineModule mod, ItemStack need) {
-        // 电路类不消耗输入：配方已精确匹配，电路是配方固有定义且不消耗，
-        // 虚拟执行器无需实体电路 → 由 mod 自动满足（玩家不必在样板/辅助槽放电路）。
-        if (need.getItem() instanceof gregtech.common.items.ItemIntegratedCircuit) {
-            return true;
-        }
+        boolean isCircuit = need.getItem() instanceof gregtech.common.items.ItemIntegratedCircuit;
+        // 优先级 1：本模块「不消耗物品辅助槽」里的实体物品（该机器指定位置）
         ItemStack aux = mod.bus.getStackInSlot(mod.bus.auxSlot(mod.row));
         if (aux != null && LineModule.itemMatches(aux, need)) return true;
+        // 优先级 2：本模块「电路配置号」（该机器指定的电路板）
+        int cfg = mod.bus.moduleCircuit[mod.row];
+        if (isCircuit && cfg > 0 && cfg == need.getItemDamage()) return true;
+        // 优先级 3：共享输入总线 / 双输入仓里的实体物品
         for (MTEHatchInputBus hatch : mInputBusses) {
             if (hatch == null || !hatch.isValid()) continue;
             for (int i = 0; i < hatch.getSizeInventory(); i++) {
@@ -680,7 +681,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                 }
             }
         }
-        return false;
+        // 兜底：mod 自行决断——电路类不消耗输入自动满足（配方已精确匹配、电路不消耗）；
+        // 模具等非电路物品仍必须有实体，不自动凭空生成。
+        return isCircuit;
     }
 
     /** 把 hold 产物路由：下游需要的 → 输入总线池；其余 → 输出总线。 */
