@@ -654,6 +654,11 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     /** 不消耗输入：模块辅助槽 / 输入总线 / 双输入仓里存在同物品（都不扣）。 */
     private boolean hasNonConsumed(LineModule mod, ItemStack need) {
+        // 电路类不消耗输入：配方已精确匹配，电路是配方固有定义且不消耗，
+        // 虚拟执行器无需实体电路 → 由 mod 自动满足（玩家不必在样板/辅助槽放电路）。
+        if (need.getItem() instanceof gregtech.common.items.ItemIntegratedCircuit) {
+            return true;
+        }
         ItemStack aux = mod.bus.getStackInSlot(mod.bus.auxSlot(mod.row));
         if (aux != null && LineModule.itemMatches(aux, need)) return true;
         for (MTEHatchInputBus hatch : mInputBusses) {
