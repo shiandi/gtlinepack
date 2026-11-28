@@ -11,6 +11,7 @@ import com.cleanroommc.modularui.screen.RichTooltip;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.value.sync.IntSyncValue;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.value.sync.StringSyncValue;
 import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.ItemDisplayWidget;
@@ -67,9 +68,22 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private final CircuitSlotHandler circuitHandler;
     private final IntSyncValue[] enabledSync = new IntSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
 
+    /** 服务端推送的槽位内容（客户端用）：机器 / 样板 / 辅助。 */
+    private final ItemStack[] pushedMachine = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final ItemStack[] pushedPattern = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final ItemStack[] pushedAux = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final String[] clientStr = new String[MTEHatchLinePackBus.MODULE_SLOTS * 3];
+    /** 控制器运行状态（同步到客户端）。 */
+    private final int[] pushedRuntime = new int[MTEHatchLinePackBus.MODULE_SLOTS];
+    /** 服务端编码缓存：栈引用不变就不重新压缩编码。 */
+    private final ItemStack[] serverStackCache = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS * 3];
+    private final String[] serverStrCache = new String[MTEHatchLinePackBus.MODULE_SLOTS * 3];
+
     public LinePackBusGui(MTEHatchLinePackBus hatch) {
         super(hatch);
         this.circuitHandler = new CircuitSlotHandler(hatch);
+        java.util.Arrays.fill(clientStr, "");
+        java.util.Arrays.fill(serverStrCache, "");
     }
 
     @Override
@@ -93,6 +107,49 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             enabledSync[i] = en;
             syncManager.syncValue("gtlinepack_enabled_" + i, en);
         }
+        for (int i = 0; i < MTEHatchLinePackBus.MODULE_SLOTS; i++) {
+            final int row = i;
+            registerPush(
+                syncManager,
+                "gtlinepack_push_m_" + i,
+                i * 3,
+                () -> machine.getStackInSlot(machine.moduleSlot(row)));
+            registerPush(
+                syncManager,
+                "gtlinepack_push_p_" + i,
+                i * 3 + 1,
+                () -> machine.getStackInSlot(machine.patternSlot(row)));
+            registerPush(
+                syncManager,
+                "gtlinepack_push_a_" + i,
+                i * 3 + 2,
+                () -> machine.getStackInSlot(machine.auxSlot(row)));
+
+            IntSyncValue rt = new IntSyncValue(
+                () -> pushedRuntime[row],
+                value -> pushedRuntime[row] = value,
+                () -> machine.clientRuntimeState[row],
+                value -> {});
+            syncManager.syncValue("gtlinepack_runtime_" + i, rt);
+        }
+    }
+
+    /** 服务端→客户端推送槽位内容；客户端缓存到 pushed* 供识别/解码/预览。 */
+    private void registerPush(PanelSyncManager syncManager, String key, int slotIdx,
+        java.util.function.Supplier<ItemStack> liveStack) {
+        ItemStack[] pushed = slotIdx % 3 == 0 ? pushedMachine : slotIdx % 3 == 1 ? pushedPattern : pushedAux;
+        final int idx = slotIdx;
+        StringSyncValue push = new StringSyncValue(() -> clientStr[idx], v -> {
+            clientStr[idx] = v == null ? "" : v;
+            pushed[idx / 3] = ItemCodecs.decode(clientStr[idx]);
+        }, () -> {
+            ItemStack cur = liveStack.get();
+            if (serverStackCache[idx] == cur) return serverStrCache[idx];
+            serverStackCache[idx] = cur;
+            serverStrCache[idx] = ItemCodecs.encode(cur);
+            return serverStrCache[idx];
+        }, v -> {});
+        syncManager.syncValue(key, push);
     }
 
     @Override
@@ -338,6 +395,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         }
         if (stack == null) {
             tooltip.addLine("§8客户端: 空 (槽位" + machine.patternSlot(index) + ")");
+            appendClientInvMap(tooltip);
             return;
         }
         tooltip.addLine(
@@ -358,6 +416,40 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     + info.fluidOutputs.size());
             tooltip.addLine("§7map提示: " + (info.recipeMapHint == null ? "无" : info.recipeMapHint));
         }
+    }
+
+    /** 临时诊断：客户端视角的全部 32 格内容（定位索引错位/同步缺口）。 */
+    private void appendClientInvMap(RichTooltip tooltip) {
+        StringBuilder map = new StringBuilder("§8全栏:");
+        int len = 32;
+        try {
+            len = machine.getSizeInventory();
+        } catch (Throwable ignored) {}
+        map.append("(len=")
+            .append(len)
+            .append(")");
+        boolean any = false;
+        for (int i = 0; i < len && i < 32; i++) {
+            ItemStack st = null;
+            try {
+                st = machine.getStackInSlot(i);
+            } catch (Throwable ignored) {}
+            if (st != null) {
+                any = true;
+                String name = st.getUnlocalizedName();
+                name = name.replace("tile.gt.", "")
+                    .replace("item.", "")
+                    .replace("gregtech.", "");
+                map.append(" §f")
+                    .append(i)
+                    .append("=")
+                    .append(name)
+                    .append("@")
+                    .append(st.getItemDamage());
+            }
+        }
+        if (!any) map.append(" §c全空");
+        tooltip.addLine(map.toString());
     }
 
     private RecipeMatch recipeMatch(int module) {
@@ -392,10 +484,36 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     }
 
     private String matchStatusText(int module) {
-        if (machine.getStackInSlot(machine.patternSlot(module)) == null) return "";
+        int code = pushedRuntime[module];
+        if (code > 0) {
+            com.gtlinepack.common.machine.LineModule.State[] all = com.gtlinepack.common.machine.LineModule.State
+                .values();
+            com.gtlinepack.common.machine.LineModule.State st = all[Math.min(code / 100, all.length - 1)];
+            int pct = code % 100;
+            switch (st) {
+                case RUNNING:
+                    return "§a" + pct + "%";
+                case STARVED:
+                    return "§c缺料";
+                case NO_POWER:
+                    return "§6缺电";
+                case WAITING:
+                    return "§7待命";
+                case IDLE:
+                    return "§a✓";
+                case DISABLED:
+                    return "§8停";
+                case MISMATCH:
+                    return "§c✗";
+                case NO_RECIPE:
+                    return "§7-";
+                default:
+                    return "";
+            }
+        }
+        if (viewPattern(module) == null) return "";
         RecipeMatch match = recipeMatch(module);
-        if (match == null) return "§c✗";
-        if (match.status == RecipeMatch.Status.OK) return "§a✓";
+        if (match != null && match.status == RecipeMatch.Status.OK) return "§a✓";
         return "§c✗";
     }
 
@@ -404,7 +522,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     }
 
     private void itemStackTooltip(RichTooltip tooltip, int module) {
-        ItemStack machineStack = machine.getStackInSlot(machine.moduleSlot(module));
+        ItemStack machineStack = viewMachine(module);
         if (machineStack != null) {
             MachineRecognition.Result result = MachineRecognition.validate(machineStack);
             if (result.ok()) {
@@ -468,8 +586,24 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         }
     }
 
+    /** 推送副本优先，回退本地库存（GUI 刚开的瞬间）。 */
+    private ItemStack viewMachine(int m) {
+        ItemStack p = pushedMachine[m];
+        return p != null ? p : machine.getStackInSlot(machine.moduleSlot(m));
+    }
+
+    private ItemStack viewPattern(int m) {
+        ItemStack p = pushedPattern[m];
+        return p != null ? p : machine.getStackInSlot(machine.patternSlot(m));
+    }
+
+    private ItemStack viewAux(int m) {
+        ItemStack p = pushedAux[m];
+        return p != null ? p : machine.getStackInSlot(machine.auxSlot(m));
+    }
+
     private PatternInfo patternInfo(int module) {
-        ItemStack pattern = machine.getStackInSlot(machine.patternSlot(module));
+        ItemStack pattern = viewPattern(module);
         if (pattern == null) {
             cachedPatternStack[module] = null;
             cachedPatternInfo[module] = null;
@@ -489,7 +623,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     }
 
     private String tierText(int index) {
-        ItemStack stack = machine.getStackInSlot(machine.moduleSlot(index));
+        ItemStack stack = viewMachine(index);
         if (stack == null) return "§8-";
         if (cachedMachineStack[index] == stack) return cachedTierText[index];
         MachineRecognition.Result result = MachineRecognition.validate(stack);

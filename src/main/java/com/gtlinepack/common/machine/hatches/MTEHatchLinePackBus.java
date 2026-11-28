@@ -48,6 +48,8 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     public final int[] moduleCircuit = new int[MODULE_SLOTS];
     /** 每模块启用状态（false = 停用，调度器跳过，用于防止前线配方抢料）。 */
     public final boolean[] moduleEnabled = new boolean[MODULE_SLOTS];
+    /** 控制器写入的运行状态显示（服务端）：State.ordinal * 100 + 进度百分比。 */
+    public final int[] clientRuntimeState = new int[MODULE_SLOTS];
 
     {
         java.util.Arrays.fill(moduleEnabled, true);

@@ -189,8 +189,26 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             if (mod.running && tickRunning(mod)) anyRunning = true;
         }
         if (aTick % 3 == 0) startModules();
+        for (LineModule mod : mModules) {
+            if (
+                !mod.running && mod.matchOk()
+                    && mod.holdEmpty()
+                    && (mod.state == LineModule.State.STARVED || mod.state == LineModule.State.NO_POWER)
+            ) {
+                // 缺料/缺电模块会在下次尝试启动时自然改回状态，这里不抢先覆盖
+            }
+        }
         flushHold();
         aBaseMetaTileEntity.setActive(anyRunning || hasHold());
+        updateDisplayStates();
+    }
+
+    /** 把模块状态写进各仓的显示字段（GUI 经同步值拉取）。 */
+    private void updateDisplayStates() {
+        for (LineModule mod : mModules) {
+            int pct = mod.running && mod.duration > 0 ? mod.progress * 99 / mod.duration : 0;
+            mod.bus.clientRuntimeState[mod.row] = mod.state.ordinal() * 100 + pct;
+        }
     }
 
     private void syncModules(World world) {
