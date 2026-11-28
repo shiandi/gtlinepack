@@ -1,21 +1,23 @@
 {
-	"modListVersion": 2,
-	"modList": [{
-		"modid": "${modId}",
-		"name": "${modName}",
-		"description": "An example mod for Minecraft 1.7.10 with Forge focused on a stable setup.",
-		"version": "${modVersion}",
-		"mcversion": "${minecraftVersion}",
-		"url": "https://github.com/SinTh0r4s/MyMod",
-		"updateUrl": "",
-		"authorList": ["SinTho0r4s"],
-		"credits": "",
-		"logoFile": "",
-		"screenshots": [],
-		"parent": "",
-		"requiredMods": [],
-		"dependencies": [],
-		"dependants": [],
-		"useDependencyInformation": false
-	}]
+  "modListVersion": 2,
+  "modList": [
+    {
+      "modid": "${modId}",
+      "name": "${modName}",
+      "description": "Pack an entire GTNH production line into a single multiblock: install machines via AE2 encoded patterns, supply raw materials, and the controller runs the chain front-to-back.",
+      "version": "${modVersion}",
+      "mcversion": "${minecraftVersion}",
+      "url": "https://github.com/<<OWNER>>/gtlinepack",
+      "updateUrl": "",
+      "authorList": ["<<OWNER>>"],
+      "credits": "Built on GregTech: New Horizons (GT5U), StructureLib and Applied Energistics 2.",
+      "logoFile": "",
+      "screenshots": [],
+      "parent": "",
+      "requiredMods": [],
+      "dependencies": ["gregtech", "StructureLib", "appliedenergistics2"],
+      "dependants": [],
+      "useDependencyInformation": true
+    }
+  ]
 }

@@ -1,109 +1,105 @@
-# Example Forge Mod for Minecraft 1.7.10
+# GTLinePack (GT 产线装箱)
 
-[![](https://jitpack.io/v/GTNewHorizons/ExampleMod1.7.10.svg)](https://jitpack.io/#GTNewHorizons/ExampleMod1.7.10)
-[![](https://github.com/GTNewHorizons/ExampleMod1.7.10/actions/workflows/build-and-test.yml/badge.svg)](https://github.com/GTNewHorizons/ExampleMod1.7.10/actions/workflows/build-and-test.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-An example mod for Minecraft 1.7.10 with Forge focussed on a stable, updatable setup.
+A **[GregTech: New Horizons](https://github.com/GTNewHorizons/GT-New-Horizons-Modpack)** (Minecraft 1.7.10) addon that packs an entire production line into a **single multiblock**. Install production machines into the controller's *Module Buses*, feed each one an **AE2 encoded pattern**, supply raw materials, and the multiblock runs the whole chain front-to-back automatically.
 
 <!-- omit in toc -->
-### Table of Contents
+## Table of Contents
 
-* [Example Forge Mod for Minecraft 1.7.10](#example-forge-mod-for-minecraft-1710)
-    * [Motivation](#motivation)
-    * [Help! I'm stuck!](#help-im-stuck)
-    * [Getting started](#getting-started)
-    * [Features](#features)
-    * [Files](#files)
-    * [Forge's Access Transformers](#forges-access-transformers)
-    * [Mixins](#mixins)
-    * [Advanced](#advanced)
-    * [Feedback wanted](#feedback-wanted)
+- [Concept](#concept)
+- [Features](#features)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Configuration](#configuration)
+- [Commands](#commands)
+- [Building from source](#building-from-source)
+- [License](#license)
 
+## Concept
 
-### Motivation
+GTLinePack turns a wall of individual GregTech machines into one self-contained multiblock "line packager". Each module row is configured with:
 
-We had our fair share in struggles with build scripts for Minecraft Forge. There are quite a few pitfalls from non-obvious error messages. This Example Project provides you a build system you can adapt to over 90% of Minecraft Forge mods and can easily be updated if need be.
+1. **One machine** (single-block or multiblock controller item) placed in the module bus's machine slot.
+2. **One AE2 encoded pattern** in that row's pattern slot. The pattern is decoded and matched against an exact `GTRecipe` in the machine's recipe map — this defines precisely what the row does.
 
-### Help! I'm stuck!
+The controller then schedules the rows as a dependency chain: **materials allocated front-to-back**, so an upstream row's output automatically feeds the next row that needs it. A per-row **enable/disable** toggle lets you prevent earlier recipes from "stealing" materials a later stage needs.
 
-We all have been there! Check out our [FAQ](https://github.com/GTNewHorizons/ExampleMod1.7.10/blob/main/docs/FAQ.md). If that doesn't help, please open an issue.
+> Recipes are matched against **original** pattern quantities. Doubled/scaled AE2 patterns are not solved — there is no ratio/multiplier solver by design.
 
-### Getting started
+## Features
 
-> [!WARNING]
-> Do not clone or fork this repository when creating a new mod. It contains files that are specific to this example project and are not part of the mod template. Use the [project starter](https://github.com/GTNewHorizons/ExampleMod1.7.10/releases/download/master-packages/starter.zip) instead.
+- **Modular machine installation** — up to 8 / 16 / 32 machine rows per bus, via three tiers of Module Bus (T1 / T2 / T3).
+- **AE2 encoded patterns as the recipe source** — reuse AE2's data model; players never place circuits inside patterns.
+- **Native GT-style circuit selector** — per-row ghost circuit slot with scroll-wheel + shift-click selector panel (reuses ModularUI2 / GregTech widgets).
+- **Per-row voltage tier & custom parallel** (multiblock machines only) using GT5U's `OverclockCalculator`:
+  - Single-block machines overclock with vanilla logic at their own tier.
+  - Multiblock controllers overclock off the host's energy tier, with perfect OC and configurable parallelism.
+- **Amperage-aware power** — the host tracks max vs. current draw across all buses and refuses to start a recipe that would trip the energy supply (`OVERLOAD`).
+- **Runtime maintenance checks** — faults can occur and must be repaired, like real GT multiblocks.
+- **Broad hatch support** — energy (incl. exotic), input/output buses, fluid in/output hatches, and programmable dual-input hatches all plug into the shell.
+- **Rich diagnostics** — in-world tooltips and `/gtlinepack dump` show per-module state, missing materials, non-consumed input sourcing, and power usage.
+- **3 tiers of controller** (T1 = LV, T2 = HV, T3 = IV) with matching casings and assembler recipes (obscure circuit #23 to avoid recipe collision).
 
-Creating mod from scratch:
-1. Unzip [project starter](https://github.com/GTNewHorizons/ExampleMod1.7.10/releases/download/master-packages/starter.zip) into project directory.
-2. Replace placeholders in LICENSE-template and rename it to LICENSE, or remove LICENSE-template and put any other license you like on your code. This is an permissive OSS project and we encourage you participate in OSS movement by having permissive license like one in template. You can find out pros and cons of OSS software in [this article](https://www.freecodecamp.org/news/what-is-great-about-developing-open-source-and-what-is-not/)
-3. Ensure your project is under VCS. For example initialise git repository by running `git init; git commit --message "initialized repository"`.
-4. Replace placeholders (edit values in gradle.properties, change example package and class names, etc.)
-5. Run `./gradlew setupDecompWorkspace`
-6. Run `./gradlew build`
-6. Make sure to check out the rest sections of this file.
-7. You are good to go!
+## Requirements
 
-We also have described guidelines for existing mod [migration](docs/migration.md) and [porting](docs/porting.md)
+| Component | Version |
+|---|---|
+| Minecraft | 1.7.10 |
+| Forge | 10.13.4.1614 |
+| GregTech: New Horizons | 2.9.1+ |
+| GT5-Unofficial | 5.09.54.275+ (compile-time; provided by the pack at runtime) |
+| StructureLib | 1.5.0+ |
+| Applied Energistics 2 (Unofficial) | rv3-beta (for encoded patterns) |
 
-### Features
+This is a **GregTech addon** intended for GTNH 2.9.1+; it does not bundle GT5U or AE2.
 
- - Updatable: Replace [`build.gradle`](https://github.com/GTNewHorizons/ExampleMod1.7.10/blob/main/build.gradle) with a newer version
- - Optional API artifact (.jar)
- - Optional version replacement in Java files
- - Optional shadowing of dependencies
- - Simplified setup of Mixin and example
- - Scala support (add sources under `src/main/scala/` instead of `src/main/java/`)
- - Optional named developer account for consistent player progression during testing
- - Boilerplate forge mod as starting point
- - Improved warnings for pitfalls
- - Git Tags integration for versioning
- - [Jitpack](https://jitpack.io) CI
- - GitHub CI:
-   - Releasing your artifacts on new tags pushed. Push git tag named after version (e.g. 1.0.0) which will trigger a release of artifacts with according names.
-   - Running smoke test for server startup. On any server crash occurring workflow will fail and print the crash log.
+## Installation
 
-### Files
- - [`build.gradle`](https://github.com/GTNewHorizons/ExampleMod1.7.10/blob/main/build.gradle): This is the core script of the build process. You should not need to tamper with it, unless you are trying to accomplish something out of the ordinary. __Do not touch this file! You will make a future update near impossible if you do so!__
- - [`gradle.properties`](https://github.com/GTNewHorizons/ExampleMod1.7.10/blob/main/gradle.properties): The core configuration file. It includes
- - [`dependencies.gradle[.kts]`](https://github.com/GTNewHorizons/ExampleMod1.7.10/blob/main/dependencies.gradle): Add your mod's dependencies in this file. This is separate from the main build script, so you may replace the [`build.gradle`](https://github.com/SinTh0r4s/ExampleMod1.7.10/blob/main/build.gradle) if an update is available.
- - [`repositories.gradle[.kts]`](https://github.com/GTNewHorizons/ExampleMod1.7.10/blob/main/repositories.gradle): Add your dependencies' repositories. This is separate from the main build script, so you may replace the [`build.gradle`](https://github.com/SinTh0r4s/ExampleMod1.7.10/blob/main/build.gradle) if an update is available.
- - `addon.gradle[.kts]`: Any additional build logic. This is separate from the main build script, so you may replace the [`build.gradle`](https://github.com/SinTh0r4s/ExampleMod1.7.10/blob/main/build.gradle) if an update is available. See [Advanced](#advanced) for more details.
- - [`jitpack.yml`](https://github.com/GTNewHorizons/ExampleMod1.7.10/blob/main/jitpack.yml): Ensures that your mod is available as import over [Jitpack](https://jitpack.io).
- - [`.github/workflows/gradle.yml`](https://github.com/GTNewHorizons/ExampleMod1.7.10/blob/main/.github/workflows/gradle.yml): A simple CI script that will build your mod any time it is pushed to `master` or `main` and publish the result as release in your repository. This feature is free with GitHub if your repository is public.
+1. Download the `gtlinepack-<version>.jar` from the [latest release](../../releases).
+2. Place it into your Minecraft `mods/` folder.
+3. Launch the game. The controller and module buses register themselves on world load.
 
-### Forge's Access Transformers
+## Usage
 
-You may activate Forge's Access Transformers by defining a configuration file in `gradle.properties`.
+1. Craft a **Line Packager Controller** (assembler).
+2. Build the **5×5×5 hollow shell** around it (see the in-game `@`/structure tooltip). At least one energy hatch, one maintenance hatch, one module bus, and one matching casing are required; other hatches are optional.
+3. Open a **Module Bus**, and for each row place a machine + an AE2 encoded pattern.
+4. Set each row's voltage tier / parallel (multiblock machines) and enable toggle.
+5. Supply raw materials via input buses / hatches. The line runs automatically.
 
-Check out the [`example-access-transformers`](https://github.com/GTNewHorizons/ExampleMod1.7.10/tree/example-access-transformers) branch for a working example!
+## Configuration
 
-> [!WARNING]
-> Access Transformers are bugged and will deny you any sources for the decompiled Minecraft! Your development environment will still work, but you might face some inconveniences. For example, IntelliJ will not permit searches in dependencies without attached sources.
+`config/gtlinepack.cfg`
 
-### Mixins
+| Key | Default | Description |
+|---|---|---|
+| `ids > idRangeStart` | `32620` | Starting `MetaTileEntity` ID used to allocate the controller / module buses. Change this if it collides with another mod in a heavy pack. |
+| `modules > moduleBlacklist` | *(empty)* | Machine MTE class names or recipe-map IDs excluded from the module slots. |
 
-[Mixins](https://github.com/SpongePowered/Mixin) are used to modify vanilla or mod/library code during runtime without having to edit, recompile, and redistribute the original code. For example, mixins can change a hardcoded value, redirect a method call, inject additional code, access private fields/methods, make a class implement your interface, and more. Mixins are an advanced feature which most normal mods will not require.
+> Changing `idRangeStart` invalidates previously-given items / placed blocks; re-obtain them from `/gtlinepack give` or creative.
 
-Documentation about Mixin features can be found here: [Mixin Wiki](https://github.com/SpongePowered/Mixin/wiki) and [MixinExtras Wiki](https://github.com/LlamaLad7/MixinExtras/wiki)
+## Commands
 
-There are many examples of mixins in these mods: [Hodgepodge](https://github.com/GTNewHorizons/Hodgepodge) and [Angelica](https://github.com/GTNewHorizons/Angelica)
+OP / single-player only (debug helpers):
 
-To enable Mixins in your project, follow one of the example commits:
-- use [normal mixins](https://github.com/GTNewHorizons/ExampleMod1.7.10/commit/beba55615fa8337b7639f0d5b18db6cc8d4826be) for basic and quick registration
-- use [GTNH IMixins](https://github.com/GTNewHorizons/ExampleMod1.7.10/commit/055cd4f18765a421a86c706f53b62116988297e3) (recommended) for the same thing as below, but in a less verbose and more unified manner using the IMixins api
-- use [GTNH Early/Late mixins](https://github.com/GTNewHorizons/ExampleMod1.7.10/commit/c4df59d92164775b69451f3e690239e93d1fc979) to have full control over the registration logic and check for presence of other mods during runtime to load your mixins
+```
+/gtlinepack give controller [2|3]      # host controllers, tiers 1-3
+/gtlinepack give bus [2|3]             # module buses, tiers 1-3
+/gtlinepack dump                        # print host power + per-module diagnostics to chat
+```
 
-The extra required dependencies are handled automatically after mixins are enabled.
+## Building from source
 
-### Advanced
+Requires JDK 17+ (toolchain-managed).
 
-If your project requires custom gradle commands you may add a `addon.gradle[.kts]` to your project. It will be added automatically to the build script. Although we recommend against it, it is sometimes required. When in doubt, feel free to ask us about it. You may break future updates of this build system!
-If you need access to properties modified later in the buildscript, you can also use a `addon.late.gradle[.kts]`.
-For local tweaks that you don't want to commit to Git, like adding extra JVM arguments for testing, use `addon[.late].local.gradle[.kts]`.
+```
+./gradlew spotlessApply build
+```
 
-### Feedback wanted
+The output jar lands in `build/libs/`.
 
-If you tried out this build script we would love to head your opinion! Is there any feature missing for you? Did something not work? Please open an issue and we will try to resolve it asap!
+## License
 
-Happy modding,\
-[SinTh0r4s](https://github.com/SinTh0r4s), [TheElan](https://github.com/TheElan) and [basdxz](https://github.com/basdxz)
+Released under the **MIT License**. See [LICENSE](LICENSE).
