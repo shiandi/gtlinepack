@@ -815,6 +815,20 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     /** 物品插入仓组：先叠加后空槽（IMetaTileEntity 即 ISidedInventory）。 */
     private boolean insertIntoBusPools(List<? extends MTEHatch> hatches, ItemStack stack, boolean simulate) {
+        // ME 输出总线：无物理槽，走网络存储；先 simulate 确认能整存再执行（storePartial 会改副本 stackSize）
+        for (MTEHatch hatch : hatches) {
+            if (hatch instanceof gregtech.common.tileentities.machines.outputme.MTEHatchOutputBusME me) {
+                if (!me.isValid()) continue;
+                ItemStack simCopy = stack.copy();
+                me.storePartial(simCopy, true);
+                if (simCopy.stackSize == 0) {
+                    if (!simulate) {
+                        me.storePartial(stack.copy(), false);
+                    }
+                    return true;
+                }
+            }
+        }
         int max = stack.getMaxStackSize();
         for (MTEHatch hatch : hatches) {
             if (hatch == null || !hatch.isValid()) continue;
@@ -848,10 +862,15 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     /** 流体入罐：IFluidHandler.fill 先整体模拟再执行，支持跨仓拆填。 */
     private boolean fillFluidInto(List<? extends MTEHatch> hatches, FluidStack fluid) {
-        // 用 tankInfo 精确算空余（跨四重仓所有罐；fill 一次只灌一罐，不能靠单次 simulate）
+        // 模拟：ME 输出仓走 fill(fluid,false)；物理仓按 tankInfo 跨罐算空余
         int remaining = fluid.amount;
         for (MTEHatch hatch : hatches) {
             if (hatch == null || !hatch.isValid()) continue;
+            if (hatch instanceof gregtech.common.tileentities.machines.outputme.MTEHatchOutputME me) {
+                remaining -= me.fill(new FluidStack(fluid.getFluid(), remaining), false);
+                if (remaining <= 0) break;
+                continue;
+            }
             FluidTankInfo[] infos = hatch.getTankInfo(ForgeDirection.UNKNOWN);
             if (infos == null) continue;
             for (FluidTankInfo info : infos) {
@@ -866,11 +885,15 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             if (remaining <= 0) break;
         }
         if (remaining > 0) return false;
-        // 执行：每仓重复 fill 以灌满多个罐
+        // 执行：ME 走 fill(fluid,true)；物理仓重复 fill 跨罐
         remaining = fluid.amount;
         for (MTEHatch hatch : hatches) {
             if (remaining <= 0) break;
             if (hatch == null || !hatch.isValid()) continue;
+            if (hatch instanceof gregtech.common.tileentities.machines.outputme.MTEHatchOutputME me) {
+                remaining -= me.fill(new FluidStack(fluid.getFluid(), remaining), true);
+                continue;
+            }
             int guard = 32;
             while (remaining > 0 && guard-- > 0) {
                 int accepted = hatch.fill(ForgeDirection.UNKNOWN, new FluidStack(fluid.getFluid(), remaining), true);
