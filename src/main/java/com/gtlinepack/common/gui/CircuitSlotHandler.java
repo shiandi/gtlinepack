@@ -17,8 +17,8 @@ import gregtech.common.items.ItemIntegratedCircuit;
 public class CircuitSlotHandler implements IItemHandlerModifiable {
 
     private final MTEHatchLinePackBus bus;
-    private final ItemStack[] cache = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
-    private final int[] cacheConfig = new int[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final ItemStack[] cache = new ItemStack[MTEHatchLinePackBus.MAX_MODULES];
+    private final int[] cacheConfig = new int[MTEHatchLinePackBus.MAX_MODULES];
 
     public CircuitSlotHandler(MTEHatchLinePackBus bus) {
         this.bus = bus;
@@ -28,14 +28,14 @@ public class CircuitSlotHandler implements IItemHandlerModifiable {
     }
 
     private void validate(int slot) {
-        if (slot < 0 || slot >= MTEHatchLinePackBus.MODULE_SLOTS) {
+        if (slot < 0 || slot >= bus.moduleCount) {
             throw new IndexOutOfBoundsException("circuit slot out of bounds: " + slot);
         }
     }
 
     @Override
     public int getSlots() {
-        return MTEHatchLinePackBus.MODULE_SLOTS;
+        return bus.moduleCount;
     }
 
     @Override

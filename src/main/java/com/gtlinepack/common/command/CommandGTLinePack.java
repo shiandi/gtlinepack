@@ -95,7 +95,7 @@ public class CommandGTLinePack extends CommandBase {
         }
         player.addChatMessage(
             new ChatComponentText("§e[GTLP dump] 服务端仓内容 @ dist=" + bestDist + " invLen=" + best.getSizeInventory()));
-        for (int row = 0; row < MTEHatchLinePackBus.MODULE_SLOTS; row++) {
+        for (int row = 0; row < best.moduleCount; row++) {
             StringBuilder sb = new StringBuilder("§7行" + (row + 1) + " §f机器:");
             ItemStack m = best.getStackInSlot(best.moduleSlot(row));
             sb.append(m == null ? "无" : (m.getUnlocalizedName() + "@" + m.getItemDamage()));
@@ -150,8 +150,14 @@ public class CommandGTLinePack extends CommandBase {
         }
         if ("give".equals(args[0])) {
             EntityPlayerMP player = getCommandSenderAsPlayer(sender);
-            boolean bus = args.length >= 2 && "bus".equals(args[1]);
-            int id = bus ? MTEHatchLinePackBus.assignedId : MTELinePackUnit.assignedId;
+            String sub = args.length >= 2 ? args[1] : "controller";
+            int busTier = 0;
+            if (sub.equals("bus")) busTier = 1;
+            else if (sub.startsWith("bus") && sub.length() == 4 && Character.isDigit(sub.charAt(3)))
+                busTier = Character.getNumericValue(sub.charAt(3));
+            boolean bus = busTier >= 1 && busTier <= 3;
+            if ("bus".equals(sub)) busTier = 1;
+            int id = bus ? MTEHatchLinePackBus.assignedIds[busTier - 1] : MTELinePackUnit.assignedId;
             if (id < 0) {
                 player.addChatMessage(new ChatComponentText("GTLinePack: 该机器未注册（ID 分配失败）"));
                 return;
@@ -160,7 +166,7 @@ public class CommandGTLinePack extends CommandBase {
             if (!player.inventory.addItemStackToInventory(stack)) {
                 player.entityDropItem(stack, 0.5F);
             }
-            player.addChatMessage(new ChatComponentText("GTLinePack: 已发放 " + (bus ? "模块仓" : "产线装箱机控制器")));
+            player.addChatMessage(new ChatComponentText("GTLinePack: 已发放 " + (bus ? ("模块仓 T" + busTier) : "产线装箱机控制器")));
             return;
         }
         throw new WrongUsageException(getCommandUsage(sender));

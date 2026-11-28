@@ -57,36 +57,36 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private static final int BOARD_WIDTH = FLUID_X + MAX_FLUID * SLOT_SIZE;
 
     /** 样板解码缓存：样板槽物品变化时才重新解码（避免每帧 × 150 次解码卡死）。 */
-    private final ItemStack[] cachedPatternStack = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
-    private final PatternInfo[] cachedPatternInfo = new PatternInfo[MTEHatchLinePackBus.MODULE_SLOTS];
-    private final ItemStack[] cachedMachineStack = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
-    private final String[] cachedTierText = new String[MTEHatchLinePackBus.MODULE_SLOTS];
-    private final PatternInfo[] cachedMatchBase = new PatternInfo[MTEHatchLinePackBus.MODULE_SLOTS];
-    private final RecipeMatch[] cachedMatch = new RecipeMatch[MTEHatchLinePackBus.MODULE_SLOTS];
-    private final int[] cachedCircuitForMatch = new int[MTEHatchLinePackBus.MODULE_SLOTS];
-    private final ItemStack[] cachedAuxForMatch = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
-    private final ItemStack[] cachedMachineForMatch = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final ItemStack[] cachedPatternStack = new ItemStack[MTEHatchLinePackBus.MAX_MODULES];
+    private final PatternInfo[] cachedPatternInfo = new PatternInfo[MTEHatchLinePackBus.MAX_MODULES];
+    private final ItemStack[] cachedMachineStack = new ItemStack[MTEHatchLinePackBus.MAX_MODULES];
+    private final String[] cachedTierText = new String[MTEHatchLinePackBus.MAX_MODULES];
+    private final PatternInfo[] cachedMatchBase = new PatternInfo[MTEHatchLinePackBus.MAX_MODULES];
+    private final RecipeMatch[] cachedMatch = new RecipeMatch[MTEHatchLinePackBus.MAX_MODULES];
+    private final int[] cachedCircuitForMatch = new int[MTEHatchLinePackBus.MAX_MODULES];
+    private final ItemStack[] cachedAuxForMatch = new ItemStack[MTEHatchLinePackBus.MAX_MODULES];
+    private final ItemStack[] cachedMachineForMatch = new ItemStack[MTEHatchLinePackBus.MAX_MODULES];
     private final CircuitSlotHandler circuitHandler;
-    private final IntSyncValue[] enabledSync = new IntSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
-    private final IntSyncValue[] voltageSync = new IntSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
-    private final IntSyncValue[] parallelSync = new IntSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
-    private final String[] pushedPowerInfo = new String[MTEHatchLinePackBus.MODULE_SLOTS];
-    private final String[] pushedDiag = new String[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final IntSyncValue[] enabledSync = new IntSyncValue[MTEHatchLinePackBus.MAX_MODULES];
+    private final IntSyncValue[] voltageSync = new IntSyncValue[MTEHatchLinePackBus.MAX_MODULES];
+    private final IntSyncValue[] parallelSync = new IntSyncValue[MTEHatchLinePackBus.MAX_MODULES];
+    private final String[] pushedPowerInfo = new String[MTEHatchLinePackBus.MAX_MODULES];
+    private final String[] pushedDiag = new String[MTEHatchLinePackBus.MAX_MODULES];
     /** 主机推送：电压档设置上限（能源仓等级+1）。 */
     private int clientVoltCap = 14;
     private int clientParallelCap = 256;
     private final String[] pushedSummary = new String[1];
 
     /** 服务端推送的槽位内容（客户端用）：机器 / 样板 / 辅助。 */
-    private final ItemStack[] pushedMachine = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
-    private final ItemStack[] pushedPattern = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
-    private final ItemStack[] pushedAux = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
-    private final String[] clientStr = new String[MTEHatchLinePackBus.MODULE_SLOTS * 3];
+    private final ItemStack[] pushedMachine = new ItemStack[MTEHatchLinePackBus.MAX_MODULES];
+    private final ItemStack[] pushedPattern = new ItemStack[MTEHatchLinePackBus.MAX_MODULES];
+    private final ItemStack[] pushedAux = new ItemStack[MTEHatchLinePackBus.MAX_MODULES];
+    private final String[] clientStr = new String[MTEHatchLinePackBus.MAX_MODULES * 3];
     /** 控制器运行状态（同步到客户端）。 */
-    private final int[] pushedRuntime = new int[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final int[] pushedRuntime = new int[MTEHatchLinePackBus.MAX_MODULES];
     /** 服务端编码缓存：栈引用不变就不重新压缩编码。 */
-    private final ItemStack[] serverStackCache = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS * 3];
-    private final String[] serverStrCache = new String[MTEHatchLinePackBus.MODULE_SLOTS * 3];
+    private final ItemStack[] serverStackCache = new ItemStack[MTEHatchLinePackBus.MAX_MODULES * 3];
+    private final String[] serverStrCache = new String[MTEHatchLinePackBus.MAX_MODULES * 3];
 
     public LinePackBusGui(MTEHatchLinePackBus hatch) {
         super(hatch);
@@ -101,7 +101,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         syncManager.registerSlotGroup("gtlinepack_modules", 1);
         syncManager.registerSlotGroup("gtlinepack_patterns", 1);
         syncManager.registerSlotGroup("gtlinepack_aux", 1);
-        for (int i = 0; i < MTEHatchLinePackBus.MODULE_SLOTS; i++) {
+        for (int i = 0; i < machine.moduleCount; i++) {
             final int index = i;
             IntSyncValue en = new IntSyncValue(() -> machine.moduleEnabled[index] ? 1 : 0, value -> {
                 machine.moduleEnabled[index] = value != 0;
@@ -157,7 +157,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             () -> machine.clientVoltageCap,
             v -> {});
         syncManager.syncValue("gtlinepack_voltcap", cap);
-        for (int i = 0; i < MTEHatchLinePackBus.MODULE_SLOTS; i++) {
+        for (int i = 0; i < machine.moduleCount; i++) {
             final int row = i;
             registerPush(
                 syncManager,
@@ -214,7 +214,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         ParentWidget<?> content = super.createContentSection(panel, syncManager);
 
         int pageHeight = SHOWN_PER_PAGE * (BLOCK_HEIGHT + BLOCK_GAP);
-        int pages = (MTEHatchLinePackBus.MODULE_SLOTS + SHOWN_PER_PAGE - 1) / SHOWN_PER_PAGE;
+        int pages = (machine.moduleCount + SHOWN_PER_PAGE - 1) / SHOWN_PER_PAGE;
 
         PagedWidget<?> pager = new PagedWidget<>();
         PagedWidget.Controller controller = new PagedWidget.Controller();
@@ -227,7 +227,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             ParentWidget<?> pageWidget = new ParentWidget<>().size(BOARD_WIDTH, pageHeight);
             for (int row = 0; row < SHOWN_PER_PAGE; row++) {
                 int module = page * SHOWN_PER_PAGE + row;
-                if (module >= MTEHatchLinePackBus.MODULE_SLOTS) break;
+                if (module >= machine.moduleCount) break;
                 pageWidget.child(
                     createModuleBlock(module, syncManager).left(0)
                         .top(row * (BLOCK_HEIGHT + BLOCK_GAP)));
@@ -256,12 +256,6 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     new TextWidget<>("§7◀").width(SLOT_SIZE)
                         .height(SLOT_SIZE)
                         .textAlign(Alignment.Center)));
-        board.child(
-            new TextWidget<>(IKey.dynamic(() -> "§e" + (machine.clientPage + 1) + "§7/" + pages)).width(40)
-                .height(SLOT_SIZE)
-                .left(SLOT_SIZE + 4)
-                .top(pageRowY)
-                .textAlign(Alignment.CenterLeft));
         board.child(
             new ButtonWidget<>().size(SLOT_SIZE, SLOT_SIZE)
                 .left(SLOT_SIZE + 30)

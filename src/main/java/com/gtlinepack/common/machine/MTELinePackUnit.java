@@ -747,11 +747,12 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     private void syncModules(World world) {
         // 结构内模块仓数量 = 模块上限；每 (bus,row) 一个模块，对象保持稳定
-        int want = mModuleBuses.size() * MTEHatchLinePackBus.MODULE_SLOTS;
+        int want = 0;
+        for (MTEHatchLinePackBus b : mModuleBuses) want += b.moduleCount;
         if (mModules.size() != want) {
             mModules.clear();
             for (MTEHatchLinePackBus bus : mModuleBuses) {
-                for (int row = 0; row < MTEHatchLinePackBus.MODULE_SLOTS; row++) {
+                for (int row = 0; row < bus.moduleCount; row++) {
                     mModules.add(new LineModule(bus, row));
                 }
             }
@@ -1175,22 +1176,16 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     @Override
     public ITexture[] getTexture(IGregTechTileEntity aBaseMetaTileEntity, ForgeDirection side, ForgeDirection aFacing,
         int colorIndex, boolean aActive, boolean redstoneLevel) {
-        // 主机用 GT 标准机器主机材质（按供电电压档着色），不再用结构外壳材质
-        ITexture[][] casings = Textures.BlockIcons.MACHINE_CASINGS;
-        if (casings != null && casings.length > 0) {
-            int tier = 3;
-            try {
-                long v = getMaxInputVoltage();
-                if (v > 0) tier = GTUtility.getTier(v);
-            } catch (Throwable ignored) {}
-            if (tier < 0) tier = 0;
-            if (tier >= casings.length) tier = casings.length - 1;
-            ITexture[] row = casings[tier];
-            if (row != null && row.length > 0 && row[0] != null) {
-                return new ITexture[] { row[0] };
-            }
-        }
-        return new ITexture[] { getCasingTexture() };
+        // 装配线主机材质（正面面板 + 激活发光）
+        return Textures.BlockIcons.createTextureWithCasing(
+            this,
+            side,
+            aFacing,
+            aActive,
+            Textures.BlockIcons.OVERLAY_FRONT_ASSEMBLY_LINE,
+            Textures.BlockIcons.OVERLAY_FRONT_ASSEMBLY_LINE_GLOW,
+            Textures.BlockIcons.OVERLAY_FRONT_ASSEMBLY_LINE_ACTIVE,
+            Textures.BlockIcons.OVERLAY_FRONT_ASSEMBLY_LINE_ACTIVE_GLOW);
     }
 
     @Override

@@ -43,13 +43,16 @@ public class CommonProxy {
             MTELinePackUnit.PROTOTYPE = new MTELinePackUnit(id, "gtlinepack.controller", "GT 产线装箱机");
             GTLinePack.LOG.info("GTLinePack controller registered with MetaTileEntity ID " + id);
 
-            int busId = findFreeMetaTileId();
-            if (busId >= 0) {
-                MTEHatchLinePackBus.assignedId = busId;
-                new MTEHatchLinePackBus(busId, "gtlinepack.module_bus", "模块仓");
-                GTLinePack.LOG.info("GTLinePack module bus registered with MetaTileEntity ID " + busId);
-            } else {
-                GTLinePack.LOG.error("找不到空闲 ID，模块仓未注册！");
+            String[] busNames = { "模块仓 T1", "模块仓 T2", "模块仓 T3" };
+            for (int tier = 1; tier <= 3; tier++) {
+                int busId = findFreeMetaTileId();
+                if (busId < 0) {
+                    GTLinePack.LOG.error("找不到空闲 ID，模块仓 T" + tier + " 未注册！");
+                    continue;
+                }
+                MTEHatchLinePackBus.assignedIds[tier - 1] = busId;
+                new MTEHatchLinePackBus(busId, "gtlinepack.module_bus_t" + tier, busNames[tier - 1], tier);
+                GTLinePack.LOG.info("GTLinePack module bus T" + tier + " registered with MetaTileEntity ID " + busId);
             }
         } catch (Throwable t) {
             GTLinePack.LOG.error("GTLinePack 机器注册失败", t);
