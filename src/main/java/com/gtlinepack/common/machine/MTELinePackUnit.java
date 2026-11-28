@@ -39,9 +39,12 @@ import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
+import gregtech.api.util.ExoticEnergyInputHelper;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.IGTHatchAdder;
 import gregtech.api.util.MultiblockTooltipBuilder;
+import gregtech.common.tileentities.machines.IDualInputHatch;
+import gregtech.common.tileentities.machines.IDualInputInventory;
 
 /**
  * GTLinePack 核心多方块：产线装箱机（M3b 骨架）。
@@ -93,7 +96,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                     LinePackHatchElement.InputBus,
                     LinePackHatchElement.OutputBus,
                     LinePackHatchElement.InputHatch,
-                    LinePackHatchElement.OutputHatch)
+                    LinePackHatchElement.OutputHatch,
+                    LinePackHatchElement.DualInput,
+                    LinePackHatchElement.ExoticEnergy)
                 .casingIndex(HINT_CASING)
                 .hint(HINT_CASING)
                 .buildAndChain(ofBlock(GregTechAPI.sBlockCasings2, CASING_META)))
@@ -131,17 +136,21 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     @Override
     public boolean checkMachine(IGregTechTileEntity aBaseMetaTileEntity, ItemStack aStack) {
         boolean piece = checkPiece(STRUCTURE_PIECE_MAIN, 2, 2, 0);
-        boolean ok = piece && !mEnergyHatches.isEmpty() && !mModuleBuses.isEmpty();
+        boolean powered = !mEnergyHatches.isEmpty() || !mExoticEnergyHatches.isEmpty();
+        boolean ok = piece && powered && !mModuleBuses.isEmpty();
         com.gtlinepack.GTLinePack.LOG.info(
-            "[GTLinePack] checkMachine @ {}x{}y{}z: piece={} energy={} moduleBus={} inputBus={} outputBus={}",
+            "[GTLinePack] checkMachine @ {}x{}y{}z: piece={} energy={} exotic={} moduleBus={} inputBus={} outputBus={} dual={} inputHatch={}",
             aBaseMetaTileEntity.getXCoord(),
             aBaseMetaTileEntity.getYCoord(),
             aBaseMetaTileEntity.getZCoord(),
             piece,
             mEnergyHatches.size(),
+            mExoticEnergyHatches.size(),
             mModuleBuses.size(),
             mInputBusses.size(),
-            mOutputBusses.size());
+            mOutputBusses.size(),
+            mDualInputHatches.size(),
+            mInputHatches.size());
         return ok;
     }
 
@@ -213,6 +222,61 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             int pct = mod.running && mod.duration > 0 ? mod.progress * 99 / mod.duration : 0;
             mod.bus.clientRuntimeState[mod.row] = mod.state.ordinal() * 100 + pct;
         }
+    }
+
+    /** 扣电：常规能源仓（够才扣，避免部分扣除浪费）→ 稀有能量仓（GT 合并扣）。 */
+    private boolean drainLinePower(long eu) {
+        if (eu <= 0) return true;
+        long avail = 0;
+        for (MTEHatchEnergy hatch : mEnergyHatches) {
+            if (hatch == null || !hatch.isValid() || hatch.getBaseMetaTileEntity() == null) continue;
+            avail += hatch.getBaseMetaTileEntity()
+                .getStoredEU();
+        }
+        if (avail >= eu && drainEnergyInput(eu)) return true;
+        return ExoticEnergyInputHelper.drainEnergy(eu, mExoticEnergyHatches);
+    }
+
+    /** 物品消耗：GT 常规路径（输入总线/输入仓）→ 双输入仓（可编程大仓）兜底。 */
+    private boolean consumeInputItem(ItemStack need, boolean simulate) {
+        if (depleteInput(need, simulate)) return true;
+        int amount = Math.max(1, need.stackSize);
+        for (IDualInputHatch hatch : mDualInputHatches) {
+            if (hatch == null) continue;
+            java.util.Iterator<? extends IDualInputInventory> it = hatch.inventories();
+            while (it.hasNext()) {
+                ItemStack[] slots = it.next()
+                    .getItemInputs();
+                if (slots == null) continue;
+                for (ItemStack slot : slots) {
+                    if (slot != null && GTUtility.areStacksEqual(need, slot, true) && slot.stackSize >= amount) {
+                        if (!simulate) slot.stackSize -= amount;
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** 流体消耗：GT 常规路径（输入仓）→ 双输入仓（支持流体的）兜底。 */
+    private boolean consumeInputFluid(FluidStack need, boolean simulate) {
+        if (depleteInput(need, simulate)) return true;
+        for (IDualInputHatch hatch : mDualInputHatches) {
+            if (hatch == null || !hatch.supportsFluids()) continue;
+            java.util.Iterator<? extends IDualInputInventory> it = hatch.inventories();
+            while (it.hasNext()) {
+                FluidStack[] fluids = it.next()
+                    .getFluidInputs();
+                if (fluids == null) continue;
+                for (FluidStack stored : fluids) {
+                    if (stored == null || !stored.isFluidEqual(need) || stored.amount < need.amount) continue;
+                    if (!simulate) stored.amount -= need.amount;
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private void syncModules(World world) {
@@ -288,7 +352,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     /** 推进运行中的模块；完成时产物入 hold。返回是否仍运行。 */
     private boolean tickRunning(LineModule mod) {
         long eu = mod.match.recipe.mEUt;
-        if (eu > 0 && !drainEnergyInput(eu)) {
+        if (eu > 0 && !drainLinePower(eu)) {
             mod.state = LineModule.State.NO_POWER;
             return true; // 保持运行标志，等电
         }
@@ -339,24 +403,24 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                 if (in == null) continue;
                 if (in.stackSize <= 0) {
                     if (!hasNonConsumed(mod, in)) return markStarved(mod);
-                } else if (!depleteInput(in, true)) return markStarved(mod);
+                } else if (!consumeInputItem(in, true)) return markStarved(mod);
             }
         }
         if (r.mFluidInputs != null) {
             for (FluidStack in : r.mFluidInputs) {
-                if (in != null && !depleteInput(in, true)) return markStarved(mod);
+                if (in != null && !consumeInputFluid(in, true)) return markStarved(mod);
             }
         }
         // 2) 实际消耗
         if (r.mInputs != null) {
             for (ItemStack in : r.mInputs) {
                 if (in == null || in.stackSize <= 0) continue; // 不消耗输入不扣
-                depleteInput(in, false);
+                consumeInputItem(in, false);
             }
         }
         if (r.mFluidInputs != null) {
             for (FluidStack in : r.mFluidInputs) {
-                if (in != null) depleteInput(in, false);
+                if (in != null) consumeInputFluid(in, false);
             }
         }
         mod.running = true;
@@ -388,7 +452,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         return false;
     }
 
-    /** 不消耗输入：模块辅助槽 或 输入总线里存在同物品（不扣）。 */
+    /** 不消耗输入：模块辅助槽 / 输入总线 / 双输入仓里存在同物品（都不扣）。 */
     private boolean hasNonConsumed(LineModule mod, ItemStack need) {
         ItemStack aux = mod.bus.getStackInSlot(mod.bus.auxSlot(mod.row));
         if (aux != null && LineModule.itemMatches(aux, need)) return true;
@@ -397,6 +461,18 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             for (int i = 0; i < hatch.getSizeInventory(); i++) {
                 ItemStack slot = hatch.getStackInSlot(i);
                 if (slot != null && LineModule.itemMatches(slot, need)) return true;
+            }
+        }
+        for (IDualInputHatch hatch : mDualInputHatches) {
+            if (hatch == null) continue;
+            java.util.Iterator<? extends IDualInputInventory> it = hatch.inventories();
+            while (it.hasNext()) {
+                ItemStack[] slots = it.next()
+                    .getItemInputs();
+                if (slots == null) continue;
+                for (ItemStack slot : slots) {
+                    if (slot != null && LineModule.itemMatches(slot, need)) return true;
+                }
             }
         }
         return false;
@@ -571,23 +647,46 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             m -> m.mInputHatches.size()),
         OutputHatch(MTEHatchOutput.class, (m, te, casing) -> m.addOutputToMachineList(te, casing),
             m -> m.mOutputHatches.size()),
+        /** 可编程/组合输入仓（GT5U IDualInputHatch，如 programmablehatches 的大输入仓）。 */
+        DualInput(IDualInputHatch.class, (m, te, casing) -> m.addInputBusToMachineList(te, casing),
+            m -> m.mDualInputHatches.size()),
+        /** 稀有能量仓（其他 mod 注册进 ExoticEnergyInputHelper 的能量输入）。 */
+        ExoticEnergy(ExoticEnergyInputHelper.getAllClasses(),
+            (m, te, casing) -> m.addExoticEnergyInputToMachineList(te, casing), m -> m.mExoticEnergyHatches.size()) {
+
+            @Override
+            public List<? extends Class<? extends IMetaTileEntity>> mteClasses() {
+                // 动态读取：exotic 类由各 addon 运行期注册，静态快照会漏
+                return ExoticEnergyInputHelper.getAllClasses();
+            }
+
+            @Override
+            public boolean matchesHatch(IMetaTileEntity mte) {
+                return ExoticEnergyInputHelper.isExoticEnergyInput(mte);
+            }
+        },
         ModuleBus(MTEHatchLinePackBus.class, (m, te, casing) -> m.addModuleBusToMachineList(te, casing),
             m -> m.mModuleBuses.size());
 
-        private final Class<? extends IMetaTileEntity> mteClass;
+        private final List<? extends Class<? extends IMetaTileEntity>> mteClasses;
         private final IGTHatchAdder<MTELinePackUnit> adder;
         private final ToLongFunction<MTELinePackUnit> counter;
 
         LinePackHatchElement(Class<? extends IMetaTileEntity> mteClass, IGTHatchAdder<MTELinePackUnit> adder,
             ToLongFunction<MTELinePackUnit> counter) {
-            this.mteClass = mteClass;
+            this(Collections.singletonList(mteClass), adder, counter);
+        }
+
+        LinePackHatchElement(List<? extends Class<? extends IMetaTileEntity>> mteClasses,
+            IGTHatchAdder<MTELinePackUnit> adder, ToLongFunction<MTELinePackUnit> counter) {
+            this.mteClasses = mteClasses;
             this.adder = adder;
             this.counter = counter;
         }
 
         @Override
         public List<? extends Class<? extends IMetaTileEntity>> mteClasses() {
-            return Collections.singletonList(mteClass);
+            return mteClasses;
         }
 
         @Override
