@@ -136,7 +136,10 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             .build();
     }
 
-    /** 外壳匹配 + 计数（"外壳至少 1"校验用）。 */
+    /**
+     * 外壳匹配 + 计数（"外壳至少 1"校验用）。除 check 外全部委托 base，
+     * 尤其 getBlocksToPlace/couldBeValid——缺了它们 NEI 结构预览画不出外壳（master.99 修复）。
+     */
     private static IStructureElement<MTELinePackUnit> casingCounted(Block block, int meta) {
         final IStructureElement<MTELinePackUnit> base = ofBlock(block, meta);
         return new IStructureElement<MTELinePackUnit>() {
@@ -149,6 +152,21 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             }
 
             @Override
+            public boolean couldBeValid(MTELinePackUnit t, World w, int x, int y, int z, ItemStack trigger) {
+                return base.couldBeValid(t, w, x, y, z, trigger);
+            }
+
+            @Override
+            public java.util.Collection<String> getChannels() {
+                return base.getChannels();
+            }
+
+            @Override
+            public java.util.List<String> getDescription(MTELinePackUnit t) {
+                return base.getDescription(t);
+            }
+
+            @Override
             public boolean spawnHint(MTELinePackUnit t, World w, int x, int y, int z, ItemStack trigger) {
                 return base.spawnHint(t, w, x, y, z, trigger);
             }
@@ -156,6 +174,22 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             @Override
             public boolean placeBlock(MTELinePackUnit t, World w, int x, int y, int z, ItemStack trigger) {
                 return base.placeBlock(t, w, x, y, z, trigger);
+            }
+
+            @Override
+            public com.gtnewhorizon.structurelib.structure.IStructureElement.BlocksToPlace getBlocksToPlace(
+                MTELinePackUnit t, World w, int x, int y, int z, ItemStack trigger,
+                com.gtnewhorizon.structurelib.structure.AutoPlaceEnvironment env) {
+                return base.getBlocksToPlace(t, w, x, y, z, trigger, env);
+            }
+
+            @Override
+            public com.gtnewhorizon.structurelib.structure.IStructureElement.PlaceResult survivalPlaceBlock(
+                MTELinePackUnit t, World w, int x, int y, int z, ItemStack trigger,
+                com.gtnewhorizon.structurelib.structure.IItemSource source,
+                net.minecraft.entity.player.EntityPlayerMP actor,
+                java.util.function.Consumer<net.minecraft.util.IChatComponent> chat) {
+                return base.survivalPlaceBlock(t, w, x, y, z, trigger, source, actor, chat);
             }
         };
     }
@@ -1219,11 +1253,6 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         final MultiblockTooltipBuilder tt = new MultiblockTooltipBuilder();
         tt.addMachineType("Line Packager, GTLinePack")
             .addInfo("把整条产线打包进一个多方块结构。")
-            .addInfo(
-                "§e档位: " + TIER_VOLTAGE_NAME[idx]
-                    + "§r，支持模块仓: §eT1"
-                    + (idx >= 1 ? "-T2" : "")
-                    + (idx >= 2 ? "-T3" : ""))
             .beginStructureBlock(5, 5, 5, false)
             .addController("Front center")
             .addCasingInfoMin(TIER_CASING_NAME[idx], 1, false)

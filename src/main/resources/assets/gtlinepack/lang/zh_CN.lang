@@ -1,0 +1,9 @@
+# 产线装箱 - 机器名
+gt.blockmachines.gtlinepack.controller_t1.name=GT 产线装箱机 T1
+gt.blockmachines.gtlinepack.controller_t2.name=GT 产线装箱机 T2
+gt.blockmachines.gtlinepack.controller_t3.name=GT 产线装箱机 T3
+gt.blockmachines.gtlinepack.module_bus_t1.name=模块仓 T1
+gt.blockmachines.gtlinepack.module_bus_t2.name=模块仓 T2
+gt.blockmachines.gtlinepack.module_bus_t3.name=模块仓 T3
+# 模块仓描述（覆盖继承自输入总线的文案）
+gt.blockmachines.gtlinepack.module_bus.desc=产线装箱机专用模块仓。\n每行放入一台 GT 机器 + 一个 AE2 编码样板，\n样板决定该行的精确配方（按原配方数量）。\n电路/不消耗工具按行虚拟处理。\n不是普通输入总线。

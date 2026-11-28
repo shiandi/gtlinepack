@@ -1,0 +1,9 @@
+# Line Packager - machine names
+gt.blockmachines.gtlinepack.controller_t1.name=Line Packager Controller T1
+gt.blockmachines.gtlinepack.controller_t2.name=Line Packager Controller T2
+gt.blockmachines.gtlinepack.controller_t3.name=Line Packager Controller T3
+gt.blockmachines.gtlinepack.module_bus_t1.name=Line Module Bus T1
+gt.blockmachines.gtlinepack.module_bus_t2.name=Line Module Bus T2
+gt.blockmachines.gtlinepack.module_bus_t3.name=Line Module Bus T3
+# Module bus description (overrides the inherited input-bus text)
+gt.blockmachines.gtlinepack.module_bus.desc=Line module bus for the Line Packager controller.\nEach row installs one GT machine plus one AE2 encoded pattern;\nthe pattern defines the exact recipe (original quantities only).\nCircuits and non-consumed tools are handled per row.\nNot a regular input bus.

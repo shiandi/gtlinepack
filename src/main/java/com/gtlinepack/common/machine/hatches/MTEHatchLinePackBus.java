@@ -158,6 +158,12 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
         return super.getSlotLimit(slot);
     }
 
+    /** 覆盖输入总线描述：本仓是产线模块仓，不是普通输入总线。 */
+    @Override
+    public String[] getDescription() {
+        return gregtech.api.util.GTSplit.splitLocalizedFormatted("gt.blockmachines.gtlinepack.module_bus.desc");
+    }
+
     /** 本仓不使用 GT 原生"总线级电路槽"，电路按模块虚拟化（见 CircuitSelectorWidget）。 */
     @Override
     public boolean allowSelectCircuit() {
