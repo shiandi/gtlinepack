@@ -161,11 +161,18 @@ public class CommandGTLinePack extends CommandBase {
             String sub = args.length >= 2 ? args[1] : "controller";
             int busTier = 0;
             int hostTier = 1;
+            int cacheKind = -1, cacheTier = 0;
             if (sub.equals("bus")) busTier = 1;
             else if (sub.matches("bus[123]")) busTier = sub.charAt(3) - '0';
             else if (sub.matches("controller[123]")) hostTier = sub.charAt(10) - '0';
+            else if (sub.matches("cache[if][123]")) {
+                cacheKind = sub.charAt(5) == 'f' ? 0 : 1;
+                cacheTier = sub.charAt(6) - '0';
+            }
             boolean bus = busTier >= 1 && busTier <= 3;
-            int id = bus ? MTEHatchLinePackBus.assignedIds[busTier - 1] : MTELinePackUnit.assignedIds[hostTier - 1];
+            int id = cacheKind >= 0
+                ? com.gtlinepack.common.machine.hatches.MTEHatchLinePackCache.assignedIds[cacheKind][cacheTier - 1]
+                : bus ? MTEHatchLinePackBus.assignedIds[busTier - 1] : MTELinePackUnit.assignedIds[hostTier - 1];
             if (id < 0) {
                 player.addChatMessage(new ChatComponentText("GTLinePack: 该机器未注册（ID 分配失败）"));
                 return;
@@ -175,7 +182,9 @@ public class CommandGTLinePack extends CommandBase {
                 player.entityDropItem(stack, 0.5F);
             }
             player.addChatMessage(
-                new ChatComponentText("GTLinePack: 已发放 " + (bus ? ("模块仓 T" + busTier) : ("产线装箱机 T" + hostTier))));
+                new ChatComponentText(
+                    "GTLinePack: 已发放 " + (cacheKind >= 0 ? ((cacheKind == 0 ? "流体缓存仓 T" : "物品缓存仓 T") + cacheTier)
+                        : bus ? ("模块仓 T" + busTier) : ("产线装箱机 T" + hostTier))));
             return;
         }
         throw new WrongUsageException(getCommandUsage(sender));

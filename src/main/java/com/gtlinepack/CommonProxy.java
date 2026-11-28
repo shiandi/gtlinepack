@@ -3,6 +3,7 @@ package com.gtlinepack;
 import com.gtlinepack.common.command.CommandGTLinePack;
 import com.gtlinepack.common.machine.MTELinePackUnit;
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
+import com.gtlinepack.common.machine.hatches.MTEHatchLinePackCache;
 
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
@@ -67,6 +68,25 @@ public class CommonProxy {
                     new MTELinePackUnit(hid, "gtlinepack.controller_t" + tier, "GT 产线装箱机 T" + tier, tier);
                 } catch (Throwable t) {
                     GTLinePack.LOG.error("GTLinePack 主机 T" + tier + " 注册失败", t);
+                }
+            }
+            for (int kind = 0; kind < 2; kind++) {
+                boolean fluid = kind == 0;
+                for (int tier = 1; tier <= 3; tier++) {
+                    try {
+                        int cid = findFreeMetaTileId();
+                        MTEHatchLinePackCache.assignedIds[kind][tier - 1] = cid;
+                        new MTEHatchLinePackCache(
+                            cid,
+                            "gtlinepack.cache_" + (fluid ? "fluid" : "item") + "_t" + tier,
+                            (fluid ? "流体缓存仓 T" : "物品缓存仓 T") + tier,
+                            tier,
+                            fluid);
+                        GTLinePack.LOG
+                            .info("GTLinePack cache hatch " + (fluid ? "fluid" : "item") + " T" + tier + " id " + cid);
+                    } catch (Throwable t) {
+                        GTLinePack.LOG.error("GTLinePack 缓存仓 " + (fluid ? "流体" : "物品") + " T" + tier + " 注册失败", t);
+                    }
                 }
             }
         } finally {

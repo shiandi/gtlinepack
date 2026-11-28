@@ -1,0 +1,93 @@
+package com.gtlinepack.common.gui;
+
+import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.utils.Alignment;
+import com.cleanroommc.modularui.value.sync.FluidSlotSyncHandler;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.widget.ParentWidget;
+import com.cleanroommc.modularui.widgets.layout.Grid;
+import com.cleanroommc.modularui.widgets.slot.FluidSlot;
+import com.cleanroommc.modularui.widgets.slot.ItemSlot;
+import com.cleanroommc.modularui.widgets.slot.ModularSlot;
+import com.gtlinepack.common.machine.hatches.MTEHatchLinePackCache;
+
+import gregtech.common.gui.modularui.hatch.base.MTEHatchBaseGui;
+
+/**
+ * 缓存仓界面（阶段八 8-03）。硬要求：**按配置的槽数自动布局**——
+ * 列数=min(ceil(sqrt(n)) 上限 8)，行数随之推导；改 config 槽数后界面自动跟随，无写死网格。
+ * 物品：真实槽位，canPut=false / canTake=true（只出不进，手动可取）。
+ * 流体：每罐 FluidSlot + NoFill 句柄（空桶/空单元可直接接取，注入被拒）。
+ */
+public class LinePackCacheGui extends MTEHatchBaseGui<MTEHatchLinePackCache> {
+
+    public LinePackCacheGui(MTEHatchLinePackCache hatch) {
+        super(hatch);
+    }
+
+    @Override
+    protected void registerSyncValues(PanelSyncManager syncManager) {
+        super.registerSyncValues(syncManager);
+        if (!machine.isFluid) {
+            syncManager.registerSlotGroup("gtlp_cache_items", gridCols(machine.slotCount));
+        }
+    }
+
+    @Override
+    protected ParentWidget<?> createContentSection(ModularPanel panel, PanelSyncManager syncManager) {
+        ParentWidget<?> content = super.createContentSection(panel, syncManager);
+        int n = machine.slotCount;
+        int cols = gridCols(n);
+        int rows = (n + cols - 1) / cols;
+
+        if (machine.isFluid) {
+            content.child(
+                new Grid().coverChildren()
+                    .size(cols * 18, rows * 18)
+                    .gridOfWidthHeight(
+                        cols,
+                        rows,
+                        ($x, $y, index) -> index < n
+                            ? new FluidSlot().syncHandler(new FluidSlotSyncHandler(machine.getFluidTanks()[index]))
+                            : null)
+                    .center());
+        } else {
+            content.child(
+                new Grid().coverChildren()
+                    .size(cols * 18, rows * 18)
+                    .gridOfWidthHeight(
+                        cols,
+                        rows,
+                        ($x, $y, index) -> index < n ? new ItemSlot().size(18, 18)
+                            .slot(
+                                new ModularSlot(machine.getInventoryHandler(), index).slotGroup("gtlp_cache_items")
+                                    .canPut(false)
+                                    .canTake(true))
+                            : null)
+                    .center());
+        }
+        content.child(
+            new com.cleanroommc.modularui.widgets.TextWidget<>(
+                IKey.str(
+                    (machine.isFluid ? "§b流体缓存 T" : "§6物品缓存 T") + machine.cacheTier
+                        + " §f"
+                        + n
+                        + " 槽 × "
+                        + machine.capacityPerSlot
+                        + (machine.isFluid ? " mB" : " /格")
+                        + " §7只出不进")).left(0)
+                            .top(0)
+                            .textAlign(Alignment.TopLeft));
+        return content;
+    }
+
+    /** 自动布局：1→1列，≤4→2，≤9→3，≤16→4，其余 8 列封顶。 */
+    private static int gridCols(int n) {
+        if (n <= 1) return 1;
+        if (n <= 4) return 2;
+        if (n <= 9) return 3;
+        if (n <= 16) return 4;
+        return 8;
+    }
+}

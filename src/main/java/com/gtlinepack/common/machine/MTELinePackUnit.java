@@ -19,6 +19,7 @@ import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.FluidTankInfo;
 
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
+import com.gtlinepack.common.machine.hatches.MTEHatchLinePackCache;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
 import com.gtnewhorizon.structurelib.structure.IStructureElement;
@@ -79,6 +80,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     /** 模块仓：存放机器模块（M3c）。 */
     public final java.util.ArrayList<MTEHatchLinePackBus> mModuleBuses = new java.util.ArrayList<>();
+    /** 缓存仓（8-03）：流体/物品分列，只出不进。 */
+    public final java.util.ArrayList<MTEHatchLinePackCache> mFluidCaches = new java.util.ArrayList<>();
+    public final java.util.ArrayList<MTEHatchLinePackCache> mItemCaches = new java.util.ArrayList<>();
 
     private static final Random mRandom = new Random();
 
@@ -129,7 +133,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                         LinePackHatchElement.InputHatch,
                         LinePackHatchElement.OutputHatch,
                         LinePackHatchElement.DualInput,
-                        LinePackHatchElement.ExoticEnergy)
+                        LinePackHatchElement.ExoticEnergy,
+                        LinePackHatchElement.FluidCache,
+                        LinePackHatchElement.ItemCache)
                     .casingIndex(GTUtility.getCasingTextureIndex(casing, meta))
                     .hint(HINT_CASING)
                     .buildAndChain(casingCounted(casing, meta)))
@@ -245,7 +251,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         }
         boolean ok = piece && powered && maintained && casings && busesOk && !mModuleBuses.isEmpty();
         com.gtlinepack.GTLinePack.LOG.info(
-            "[GTLinePack] checkMachine @ {}x{}y{}z: piece={} energy={} exotic={} moduleBus={} inputBus={} outputBus={} dual={} inputHatch={}",
+            "[GTLinePack] checkMachine @ {}x{}y{}z: piece={} energy={} exotic={} moduleBus={} inputBus={} outputBus={} dual={} inputHatch={} fluidCache={} itemCache={}",
             aBaseMetaTileEntity.getXCoord(),
             aBaseMetaTileEntity.getYCoord(),
             aBaseMetaTileEntity.getZCoord(),
@@ -256,7 +262,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             mInputBusses.size(),
             mOutputBusses.size(),
             mDualInputHatches.size(),
-            mInputHatches.size());
+            mInputHatches.size(),
+            mFluidCaches.size(),
+            mItemCaches.size());
         return ok;
     }
 
@@ -264,7 +272,21 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     public void clearHatches() {
         super.clearHatches();
         mModuleBuses.clear();
+        mFluidCaches.clear();
+        mItemCaches.clear();
         mCasingCount = 0;
+    }
+
+    /** 缓存仓登记（fluid=按罐/按物品分流 + 每结构数量上限）。 */
+    public boolean addCacheToMachineList(IGregTechTileEntity aTileEntity, int aBaseCasingIndex, boolean fluid) {
+        if (aTileEntity == null) return false;
+        IMetaTileEntity aMetaTileEntity = aTileEntity.getMetaTileEntity();
+        if (!(aMetaTileEntity instanceof MTEHatchLinePackCache cache) || cache.isFluid != fluid) return false;
+        java.util.ArrayList<MTEHatchLinePackCache> list = fluid ? mFluidCaches : mItemCaches;
+        int cap = com.gtlinepack.Config.cacheMaxPerStructure;
+        if (cap > 0 && list.size() >= cap) return false;
+        cache.updateTexture(aBaseCasingIndex);
+        return list.add(cache);
     }
 
     public boolean addModuleBusToMachineList(IGregTechTileEntity aTileEntity, int aBaseCasingIndex) {
@@ -720,8 +742,11 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     private boolean consumeInputItem(ItemStack need, boolean simulate) {
         if (need == null || need.stackSize <= 0) return true;
         int amount = need.stackSize;
-        // 精确统计：跨输入总线所有槽 + 双输入仓（GT depleteInput 要求单槽一次够量，分散堆叠会少算）
+        // 精确统计：跨输入总线所有槽 + 双输入仓 + 物品缓存仓
         int available = 0;
+        for (MTEHatchLinePackCache cache : mItemCaches) {
+            available += cache.extractItem(need, true);
+        }
         for (MTEHatchInputBus bus : mInputBusses) {
             if (bus == null || !bus.isValid()) continue;
             for (int i = 0; i < bus.getSizeInventory(); i++) {
@@ -772,6 +797,13 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                         if (remaining <= 0) break;
                     }
                 }
+            }
+            for (MTEHatchLinePackCache cache : mItemCaches) {
+                if (remaining <= 0) break;
+                ItemStack take = need.copy();
+                take.stackSize = remaining;
+                int got = cache.extractItem(take, false);
+                remaining -= got;
             }
             return remaining <= 0;
         }
@@ -1088,6 +1120,16 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         for (int i = mod.holdItems.size() - 1; i >= 0; i--) {
             ItemStack stack = mod.holdItems.get(i);
             boolean wanted = hasDownstreamNeed(stack);
+            if (wanted && !mItemCaches.isEmpty()) {
+                for (MTEHatchLinePackCache cache : mItemCaches) {
+                    if (stack.stackSize <= 0) break;
+                    cache.insertItem(stack, false);
+                }
+                if (stack.stackSize <= 0) {
+                    mod.holdItems.remove(i);
+                    continue;
+                }
+            }
             if (wanted && insertIntoBusPools(mInputBusses, stack, false)) {
                 mod.holdItems.remove(i);
                 continue;
@@ -1106,6 +1148,16 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         for (int i = mod.holdFluids.size() - 1; i >= 0; i--) {
             FluidStack fluid = mod.holdFluids.get(i);
             boolean wanted = hasDownstreamFluidNeed(fluid);
+            if (wanted && !mFluidCaches.isEmpty()) {
+                for (MTEHatchLinePackCache cache : mFluidCaches) {
+                    if (fluid.amount <= 0) break;
+                    cache.insertFluid(fluid, false);
+                }
+                if (fluid.amount <= 0) {
+                    mod.holdFluids.remove(i);
+                    continue;
+                }
+            }
             if (wanted && fillFluidInto(mInputHatches, fluid)) {
                 mod.holdFluids.remove(i);
                 continue;
@@ -1253,6 +1305,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         final MultiblockTooltipBuilder tt = new MultiblockTooltipBuilder();
         tt.addMachineType("Line Packager, GTLinePack")
             .addInfo("把整条产线打包进一个多方块结构。")
+            .addInfo("§7可放置物品/流体缓存仓存放中间产物（只出不进）。")
             .beginStructureBlock(5, 5, 5, false)
             .addController("Front center")
             .addCasingInfoMin(TIER_CASING_NAME[idx], 1, false)
@@ -1333,7 +1386,11 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         Maintenance(MTEHatchMaintenance.class, (m, te, casing) -> m.addMaintenanceToMachineList(te, casing),
             m -> m.mMaintenanceHatches.size()),
         ModuleBus(MTEHatchLinePackBus.class, (m, te, casing) -> m.addModuleBusToMachineList(te, casing),
-            m -> m.mModuleBuses.size());
+            m -> m.mModuleBuses.size()),
+        FluidCache(MTEHatchLinePackCache.class, (m, te, casing) -> m.addCacheToMachineList(te, casing, true),
+            m -> m.mFluidCaches.size()),
+        ItemCache(MTEHatchLinePackCache.class, (m, te, casing) -> m.addCacheToMachineList(te, casing, false),
+            m -> m.mItemCaches.size());
 
         private final List<? extends Class<? extends IMetaTileEntity>> mteClasses;
         private final IGTHatchAdder<MTELinePackUnit> adder;

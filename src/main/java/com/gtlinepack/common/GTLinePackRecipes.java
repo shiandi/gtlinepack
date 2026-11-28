@@ -5,6 +5,7 @@ import net.minecraft.item.ItemStack;
 
 import com.gtlinepack.common.machine.MTELinePackUnit;
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
+import com.gtlinepack.common.machine.hatches.MTEHatchLinePackCache;
 
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.GTValues;
@@ -32,6 +33,7 @@ public final class GTLinePackRecipes {
         ItemStack hostT2 = hostStack(2);
         ItemStack hostT3 = hostStack(3);
         if (busT1 == null || hostT1 == null) return; // ID 未分配成功
+        registerCaches();
 
         ItemStack steelPlate = Materials.Steel.getPlates(1);
         ItemStack stainlessPlate = Materials.StainlessSteel.getPlates(1);
@@ -128,6 +130,47 @@ public final class GTLinePackRecipes {
                 .eut(7680)
                 .addTo(RecipeMaps.assemblerRecipes);
         }
+    }
+
+    /** 缓存仓 6 条（8-04）：流体/物品 × T1-T3，电路统一 #23。 */
+    private static void registerCaches() {
+        for (int tier = 1; tier <= 3; tier++) {
+            ItemStack fluidOut = cacheStack(true, tier);
+            ItemStack itemOut = cacheStack(false, tier);
+            Materials plateM = tier == 1 ? Materials.Steel
+                : tier == 2 ? Materials.StainlessSteel : Materials.TungstenSteel;
+            ItemList sensor = tier == 1 ? ItemList.Sensor_LV : tier == 2 ? ItemList.Sensor_HV : ItemList.Sensor_IV;
+            ItemList emitter = tier == 1 ? ItemList.Emitter_LV : tier == 2 ? ItemList.Emitter_HV : ItemList.Emitter_IV;
+            ItemList pump = tier == 1 ? ItemList.Electric_Pump_LV
+                : tier == 2 ? ItemList.Electric_Pump_MV : ItemList.Electric_Pump_HV;
+            int eut = tier == 1 ? 30 : tier == 2 ? 480 : 7680;
+
+            if (fluidOut != null) {
+                GTValues.RA.stdBuilder()
+                    .itemInputs(plateM.getPlates(4), pump.get(1L), sensor.get(1L))
+                    .itemOutputs(fluidOut)
+                    .fluidInputs(Materials.Glass.getMolten(1152))
+                    .circuit(23)
+                    .duration(300 + 150 * tier)
+                    .eut(eut)
+                    .addTo(RecipeMaps.assemblerRecipes);
+            }
+            if (itemOut != null) {
+                GTValues.RA.stdBuilder()
+                    .itemInputs(plateM.getPlates(4), new ItemStack(Blocks.chest, 2), emitter.get(1L))
+                    .itemOutputs(itemOut)
+                    .fluidInputs(Materials.Tin.getMolten(288 * tier))
+                    .circuit(23)
+                    .duration(300 + 150 * tier)
+                    .eut(eut)
+                    .addTo(RecipeMaps.assemblerRecipes);
+            }
+        }
+    }
+
+    private static ItemStack cacheStack(boolean fluid, int tier) {
+        int id = MTEHatchLinePackCache.assignedIds[fluid ? 0 : 1][tier - 1];
+        return id < 0 ? null : new ItemStack(GregTechAPI.sBlockMachines, 1, id);
     }
 
     private static ItemStack busStack(int tier) {
