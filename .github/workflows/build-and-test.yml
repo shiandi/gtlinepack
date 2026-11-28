@@ -10,4 +10,8 @@ on:
 jobs:
   build-and-test:
     uses: GTNewHorizons/GTNH-Actions-Workflows/.github/workflows/build-and-test.yml@master
+    with:
+      # 生产式 runServer 冒烟在 CI 会因 GT5U dev 的 joml(module-info) 崩服；
+      # 冒烟由本地 runServer + 游戏实测覆盖，CI 专注编译/格式/构建产物
+      client-only: true
     secrets: inherit
