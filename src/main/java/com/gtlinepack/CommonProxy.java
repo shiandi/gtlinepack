@@ -31,68 +31,57 @@ public class CommonProxy {
      * 所以这里临时把标志置回 false 再构造，构造完恢复。
      */
     public void postInit(FMLPostInitializationEvent event) {
-        int id = findFreeMetaTileId();
-        if (id < 0) {
-            GTLinePack.LOG.error("找不到空闲的 MetaTileEntity ID，GTLinePack 控制器未注册！");
-            return;
-        }
         boolean savedPostloadStarted = gregtech.api.GregTechAPI.sPostloadStarted;
         gregtech.api.GregTechAPI.sPostloadStarted = false;
         try {
-            // ID 顺序钉死（历史兼容）：控制器T1=32600，模块仓T1/T2/T3=32601..32603，
-            // 控制器T2/T3=32604..32605。先注册的主机占 32600，然后模块仓按旧顺序占位，
-            // 后加的主机档追加在尾部——顺序变化会让旧存档/旧物品的 meta 指向别的机器！
-            int host1 = id;
-            MTELinePackUnit.assignedId = host1;
-            MTELinePackUnit.assignedIds[0] = host1;
-            MTELinePackUnit.PROTOTYPE = new MTELinePackUnit(host1, "gtlinepack.controller_t1", "GT 产线装箱机 T1", 1);
-            GTLinePack.LOG.info("GTLinePack controller T1 registered with MetaTileEntity ID " + host1);
+            // 每台机器独立 try：任何一台失败不影响其余注册
+            try {
+                int host1 = findFreeMetaTileId();
+                MTELinePackUnit.assignedId = host1;
+                MTELinePackUnit.assignedIds[0] = host1;
+                MTELinePackUnit.PROTOTYPE = new MTELinePackUnit(host1, "gtlinepack.controller_t1", "GT 产线装箱机 T1", 1);
+            } catch (Throwable t) {
+                GTLinePack.LOG.error("GTLinePack 主机 T1 注册失败", t);
+            }
 
+            String[] busNames = { "模块仓 T1", "模块仓 T2", "模块仓 T3" };
             for (int tier = 1; tier <= 3; tier++) {
-                int busId = findFreeMetaTileId();
-                if (busId < 0) {
-                    GTLinePack.LOG.error("找不到空闲 ID，模块仓 T" + tier + " 未注册！");
-                    continue;
+                try {
+                    int busId = findFreeMetaTileId();
+                    MTEHatchLinePackBus.assignedIds[tier - 1] = busId;
+                    new MTEHatchLinePackBus(busId, "gtlinepack.module_bus_t" + tier, busNames[tier - 1], tier);
+                } catch (Throwable t) {
+                    GTLinePack.LOG.error("GTLinePack 模块仓 T" + tier + " 注册失败", t);
                 }
-                MTEHatchLinePackBus.assignedIds[tier - 1] = busId;
-                new MTEHatchLinePackBus(
-                    busId,
-                    "gtlinepack.module_bus_t" + tier,
-                    new String[] { "模块仓 T1", "模块仓 T2", "模块仓 T3" }[tier - 1],
-                    tier);
-                GTLinePack.LOG.info("GTLinePack module bus T" + tier + " registered with MetaTileEntity ID " + busId);
             }
 
             for (int tier = 2; tier <= 3; tier++) {
-                int hid = findFreeMetaTileId();
-                if (hid < 0) {
-                    GTLinePack.LOG.error("找不到空闲 ID，主机 T" + tier + " 未注册！");
-                    continue;
+                try {
+                    int hid = findFreeMetaTileId();
+                    MTELinePackUnit.assignedIds[tier - 1] = hid;
+                    new MTELinePackUnit(hid, "gtlinepack.controller_t" + tier, "GT 产线装箱机 T" + tier, tier);
+                } catch (Throwable t) {
+                    GTLinePack.LOG.error("GTLinePack 主机 T" + tier + " 注册失败", t);
                 }
-                MTELinePackUnit.assignedIds[tier - 1] = hid;
-                new MTELinePackUnit(
-                    hid,
-                    "gtlinepack.controller_t" + tier,
-                    new String[] { "", "GT 产线装箱机 T2", "GT 产线装箱机 T3" }[tier],
-                    tier);
-                GTLinePack.LOG.info("GTLinePack controller T" + tier + " registered with MetaTileEntity ID " + hid);
             }
-
-            GTLinePack.LOG.info(
-                "GTLinePack IDs: hostT1={} hostT2={} hostT3={} busT1={} busT2={} busT3={} (idRangeStart={})",
-                MTELinePackUnit.assignedIds[0],
-                MTELinePackUnit.assignedIds[1],
-                MTELinePackUnit.assignedIds[2],
-                MTEHatchLinePackBus.assignedIds[0],
-                MTEHatchLinePackBus.assignedIds[1],
-                MTEHatchLinePackBus.assignedIds[2],
-                com.gtlinepack.Config.idRangeStart);
-            // MTE 注册完成后注册组装机配方（输出引用 assignedIds）
-            com.gtlinepack.common.GTLinePackRecipes.register();
-        } catch (Throwable t) {
-            GTLinePack.LOG.error("GTLinePack 机器注册失败", t);
         } finally {
             gregtech.api.GregTechAPI.sPostloadStarted = savedPostloadStarted;
+        }
+
+        GTLinePack.LOG.info(
+            "GTLinePack IDs: hostT1={} hostT2={} hostT3={} busT1={} busT2={} busT3={} (idRangeStart={})",
+            MTELinePackUnit.assignedIds[0],
+            MTELinePackUnit.assignedIds[1],
+            MTELinePackUnit.assignedIds[2],
+            MTEHatchLinePackBus.assignedIds[0],
+            MTEHatchLinePackBus.assignedIds[1],
+            MTEHatchLinePackBus.assignedIds[2],
+            com.gtlinepack.Config.idRangeStart);
+
+        try {
+            com.gtlinepack.common.GTLinePackRecipes.register();
+        } catch (Throwable t) {
+            GTLinePack.LOG.error("GTLinePack 配方注册失败", t);
         }
     }
 

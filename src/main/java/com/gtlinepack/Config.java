@@ -30,7 +30,7 @@ public class Config {
             "ids",
             32620,
             1,
-            32600,
+            32700,
             "本 mod 控制器/模块仓动态分配 MetaTileEntity ID 的起始值（顺序：主机T1→模块仓T1-T3→主机T2/T3）。"
                 + "与其他 mod 撞号时改这里错开；改动后旧物品/旧方块需重新 give 放置。");
 
