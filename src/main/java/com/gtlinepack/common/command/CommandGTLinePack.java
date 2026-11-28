@@ -129,7 +129,11 @@ public class CommandGTLinePack extends CommandBase {
             }
             sb.append(" §f辅助:");
             ItemStack a = best.getStackInSlot(best.auxSlot(row));
-            sb.append(a == null ? "无" : a.getUnlocalizedName());
+            sb.append(a == null ? "无" : (a.getUnlocalizedName() + "@" + a.getItemDamage() + "x" + a.stackSize));
+            sb.append(" §7电路=")
+                .append(best.moduleCircuit[row]);
+            sb.append(" 启用=")
+                .append(best.moduleEnabled[row] ? "Y" : "N");
             player.addChatMessage(new ChatComponentText(sb.toString()));
         }
     }

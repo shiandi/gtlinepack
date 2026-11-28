@@ -225,6 +225,45 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         }
     }
 
+    /** 诊断：模块的电路配置 / 辅助槽 / 启用状态。 */
+    private String moduleCfgDesc(LineModule mod) {
+        ItemStack aux = mod.bus.getStackInSlot(mod.bus.auxSlot(mod.row));
+        return " §7电路=" + mod.bus.moduleCircuit[mod.row]
+            + " 辅助="
+            + (aux == null ? "无" : aux.getDisplayName() + "@" + aux.getItemDamage() + "x" + aux.stackSize)
+            + " 启用="
+            + (mod.bus.moduleEnabled[mod.row] ? "Y" : "N");
+    }
+
+    /** 诊断：某不消耗输入由哪个优先级来源满足。 */
+    private String nonConsumedSource(LineModule mod, ItemStack need) {
+        boolean isCircuit = need.getItem() instanceof gregtech.common.items.ItemIntegratedCircuit;
+        ItemStack aux = mod.bus.getStackInSlot(mod.bus.auxSlot(mod.row));
+        if (aux != null && LineModule.itemMatches(aux, need)) return "辅助槽";
+        int cfg = mod.bus.moduleCircuit[mod.row];
+        if (isCircuit && cfg > 0 && cfg == need.getItemDamage()) return "电路配置" + cfg;
+        for (MTEHatchInputBus hatch : mInputBusses) {
+            if (hatch == null || !hatch.isValid()) continue;
+            for (int i = 0; i < hatch.getSizeInventory(); i++) {
+                ItemStack slot = hatch.getStackInSlot(i);
+                if (slot != null && LineModule.itemMatches(slot, need)) return "输入总线";
+            }
+        }
+        for (IDualInputHatch hatch : mDualInputHatches) {
+            if (hatch == null) continue;
+            java.util.Iterator<? extends IDualInputInventory> it = hatch.inventories();
+            while (it.hasNext()) {
+                ItemStack[] slots = it.next()
+                    .getItemInputs();
+                if (slots == null) continue;
+                for (ItemStack slot : slots) {
+                    if (slot != null && LineModule.itemMatches(slot, need)) return "双输入仓";
+                }
+            }
+        }
+        return isCircuit ? "自动兜底" : "缺!";
+    }
+
     /** 重放 tryStart 的输入检查，返回第一个失败项（诊断用）。 */
     private String starveReason(LineModule mod) {
         if (!mod.matchOk()) return "无匹配配方";
@@ -298,7 +337,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                     + mod.holdItems.size()
                     + "i/"
                     + mod.holdFluids.size()
-                    + "f §7需:");
+                    + "f"
+                    + moduleCfgDesc(mod)
+                    + " §7需:");
             if (mod.match.recipe.mFluidInputs != null) {
                 for (net.minecraftforge.fluids.FluidStack in : mod.match.recipe.mFluidInputs) {
                     if (in == null || in.amount <= 0) continue;
@@ -318,6 +359,20 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             int itemIn = mod.match.recipe.mInputs == null ? 0 : mod.match.recipe.mInputs.length;
             st.append(" §7物品入=")
                 .append(itemIn);
+            if (mod.match.recipe.mInputs != null) {
+                StringBuilder nc = new StringBuilder();
+                for (ItemStack in : mod.match.recipe.mInputs) {
+                    if (in == null || in.stackSize > 0) continue;
+                    nc.append(" §f")
+                        .append(in.getDisplayName())
+                        .append("(meta")
+                        .append(in.getItemDamage())
+                        .append(")→")
+                        .append(nonConsumedSource(mod, in));
+                }
+                if (nc.length() > 0) st.append(" §7不消耗:")
+                    .append(nc);
+            }
             if (mod.state == LineModule.State.STARVED || mod.state == LineModule.State.NO_POWER) {
                 st.append(" §c原因:")
                     .append(starveReason(mod));
