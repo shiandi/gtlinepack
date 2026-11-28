@@ -78,6 +78,15 @@ public class CommonProxy {
                 GTLinePack.LOG.info("GTLinePack controller T" + tier + " registered with MetaTileEntity ID " + hid);
             }
 
+            GTLinePack.LOG.info(
+                "GTLinePack IDs: hostT1={} hostT2={} hostT3={} busT1={} busT2={} busT3={} (idRangeStart={})",
+                MTELinePackUnit.assignedIds[0],
+                MTELinePackUnit.assignedIds[1],
+                MTELinePackUnit.assignedIds[2],
+                MTEHatchLinePackBus.assignedIds[0],
+                MTEHatchLinePackBus.assignedIds[1],
+                MTEHatchLinePackBus.assignedIds[2],
+                com.gtlinepack.Config.idRangeStart);
             // MTE 注册完成后注册组装机配方（输出引用 assignedIds）
             com.gtlinepack.common.GTLinePackRecipes.register();
         } catch (Throwable t) {
@@ -90,7 +99,9 @@ public class CommonProxy {
     public void init(FMLInitializationEvent event) {}
 
     private int findFreeMetaTileId() {
-        for (int candidate = MTELinePackUnit.ID_RANGE_START; candidate <= MTELinePackUnit.ID_RANGE_END; candidate++) {
+        int start = com.gtlinepack.Config.idRangeStart;
+        int end = Math.min(start + 140, gregtech.api.GregTechAPI.METATILEENTITIES.length - 2);
+        for (int candidate = start; candidate <= end; candidate++) {
             if (gregtech.api.GregTechAPI.METATILEENTITIES[candidate] == null) {
                 return candidate;
             }
