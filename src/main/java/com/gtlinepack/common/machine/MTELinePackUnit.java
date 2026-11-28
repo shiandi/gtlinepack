@@ -224,6 +224,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         flushHold();
         aBaseMetaTileEntity.setActive(anyRunning || hasHold());
         updateDisplayStates();
+        if (aTick % 5 == 0) updateDiagnostics();
     }
 
     /** 把模块状态写进各仓的显示字段（GUI 经同步值拉取）。 */
@@ -252,6 +253,122 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         for (MTEHatchLinePackBus bus : mModuleBuses) {
             bus.clientPowerSummary = summary;
         }
+    }
+
+    private static String stateName(LineModule.State st) {
+        switch (st) {
+            case EMPTY:
+                return "空槽";
+            case NO_RECIPE:
+                return "无样板/无法解码";
+            case MISMATCH:
+                return "样板与机器不匹配";
+            case DISABLED:
+                return "已停用";
+            case IDLE:
+                return "就绪等料";
+            case RUNNING:
+                return "运行中";
+            case WAITING:
+                return "等待";
+            case STARVED:
+                return "缺料";
+            case NO_POWER:
+                return "缺电";
+            case OVERLOAD:
+                return "过载(防跳电)";
+            default:
+                return st.name();
+        }
+    }
+
+    /** 构建每模块完整诊断文本（悬停机器槽显示，便于排查）。 */
+    private void updateDiagnostics() {
+        for (LineModule mod : mModules) {
+            mod.bus.clientModuleDiag[mod.row] = buildModuleDiag(mod);
+        }
+    }
+
+    private String buildModuleDiag(LineModule mod) {
+        StringBuilder sb = new StringBuilder();
+        ItemStack m = mod.bus.getStackInSlot(mod.bus.moduleSlot(mod.row));
+        MachineRecognition.Result rec = MachineRecognition.validate(m);
+        sb.append("§e机器: §f")
+            .append(rec.machineName);
+        if (rec.tier >= 0) sb.append(" §7(")
+            .append(rec.tierName())
+            .append(")");
+        sb.append("\n§7状态: §f")
+            .append(stateName(mod.state));
+        if (mod.running) sb.append(" ")
+            .append(mod.progress)
+            .append("/")
+            .append(mod.duration);
+        if (!mod.matchOk()) {
+            sb.append("\n§c无可用配方: ")
+                .append(mod.match == null ? "检查机器/样板" : mod.match.status.toString());
+            return sb.toString();
+        }
+        gregtech.api.util.GTRecipe r = mod.match.recipe;
+        int n = Math.max(1, mod.parallel);
+        sb.append("\n§7电力: §f")
+            .append(mod.euPerTick)
+            .append(" EU/t");
+        if (mod.isMultiblock) sb.append(" §7超频")
+            .append(mod.ocCount)
+            .append(" 并行")
+            .append(mod.parallel);
+        if (r.mInputs != null) {
+            for (ItemStack in : r.mInputs) {
+                if (in == null) continue;
+                if (in.stackSize <= 0) {
+                    sb.append("\n§7不消耗: §f")
+                        .append(in.getDisplayName())
+                        .append(" §7→ ")
+                        .append(nonConsumedSource(mod, in));
+                } else {
+                    ItemStack need = in.copy();
+                    need.stackSize = in.stackSize * n;
+                    boolean ok = consumeInputItem(need, true);
+                    sb.append("\n§7需物品: §f")
+                        .append(in.getDisplayName())
+                        .append(" x")
+                        .append(need.stackSize)
+                        .append(ok ? " §a✓" : " §c✗缺");
+                }
+            }
+        }
+        if (r.mFluidInputs != null) {
+            for (FluidStack in : r.mFluidInputs) {
+                if (in == null || in.amount <= 0) continue;
+                FluidStack need = in.copy();
+                need.amount = in.amount * n;
+                boolean ok = consumeInputFluid(need, true);
+                sb.append("\n§7需流体: §f")
+                    .append(in.getLocalizedName())
+                    .append(" ")
+                    .append(need.amount)
+                    .append("mB")
+                    .append(ok ? " §a✓" : " §c✗缺");
+            }
+        }
+        if (mod.state == LineModule.State.STARVED) sb.append("\n§c原因: ")
+            .append(starveReason(mod));
+        if (mod.state == LineModule.State.OVERLOAD) {
+            sb.append("\n§6过载: 本模块需 ")
+                .append(mod.euPerTick)
+                .append(" EU/t, 当前总耗 ")
+                .append(currentDraw)
+                .append(", 上限 ")
+                .append(maxEU);
+        }
+        if (mod.state == LineModule.State.NO_POWER) sb.append("\n§6缺电: 能源仓供电不足");
+        sb.append("\n§7产物暂存: §f")
+            .append(mod.holdItems.size())
+            .append(" 物品 / ")
+            .append(mod.holdFluids.size())
+            .append(" 流体");
+        return sb.toString();
     }
 
     private void updateDisplayStates() {

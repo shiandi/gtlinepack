@@ -60,6 +60,8 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     public final String[] clientPowerInfo = new String[MODULE_SLOTS];
     /** 控制器写入的整机电力汇总文本。 */
     public String clientPowerSummary = "";
+    /** 控制器写入的每模块完整诊断文本（机器/状态/缺料原因/电力，多行）。 */
+    public final String[] clientModuleDiag = new String[MODULE_SLOTS];
 
     {
         java.util.Arrays.fill(moduleEnabled, true);

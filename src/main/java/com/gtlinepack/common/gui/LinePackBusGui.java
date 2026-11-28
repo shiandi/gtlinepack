@@ -71,6 +71,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private final IntSyncValue[] voltageSync = new IntSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
     private final IntSyncValue[] parallelSync = new IntSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
     private final String[] pushedPowerInfo = new String[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final String[] pushedDiag = new String[MTEHatchLinePackBus.MODULE_SLOTS];
     private final String[] pushedSummary = new String[1];
 
     /** 服务端推送的槽位内容（客户端用）：机器 / 样板 / 辅助。 */
@@ -171,6 +172,13 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 () -> machine.clientRuntimeState[row],
                 value -> {});
             syncManager.syncValue("gtlinepack_runtime_" + i, rt);
+
+            StringSyncValue di = new StringSyncValue(
+                () -> pushedDiag[row] == null ? "" : pushedDiag[row],
+                v -> pushedDiag[row] = v,
+                () -> machine.clientModuleDiag[row] == null ? "" : machine.clientModuleDiag[row],
+                v -> {});
+            syncManager.syncValue("gtlinepack_diag_" + i, di);
         }
     }
 
@@ -280,7 +288,8 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 .top(0)
                 .slot(
                     new ModularSlot(machine.inventoryHandler, machine.moduleSlot(index))
-                        .slotGroup("gtlinepack_modules")));
+                        .slotGroup("gtlinepack_modules"))
+                .tooltipDynamic(tooltip -> appendDiagTooltip(tooltip, index)));
         block.child(
             new ButtonWidget<>().size(TIER_WIDTH, ROW_HEIGHT)
                 .left(TIER_X)
@@ -576,6 +585,18 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         RecipeMatch match = recipeMatch(module);
         if (match != null && match.status == RecipeMatch.Status.OK) return "§a✓";
         return "§c✗";
+    }
+
+    /** 机器槽悬停：显示控制器推送的完整诊断（状态/缺料原因/电力/暂存）。 */
+    private void appendDiagTooltip(RichTooltip tooltip, int index) {
+        String diag = pushedDiag[index];
+        if (diag == null || diag.isEmpty()) {
+            tooltip.addLine("§8(诊断待同步，稍候)");
+            return;
+        }
+        for (String line : diag.split("\n")) {
+            tooltip.addLine(line);
+        }
     }
 
     private void appendMatchTooltip(RichTooltip tooltip, int module) {
