@@ -228,8 +228,15 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     public void debugDumpFluid(net.minecraft.entity.player.EntityPlayerMP player) {
         player.addChatMessage(
             new net.minecraft.util.ChatComponentText(
-                "§e[GTLP 流体] 输入仓=" + mInputHatches
-                    .size() + " 双输入仓=" + mDualInputHatches.size() + " 模块=" + mModules.size()));
+                "§e[GTLP 流体] 输入仓=" + mInputHatches.size()
+                    + " 双输入仓="
+                    + mDualInputHatches.size()
+                    + " 出液仓="
+                    + mOutputHatches.size()
+                    + " 出总线="
+                    + mOutputBusses.size()
+                    + " 模块="
+                    + mModules.size()));
         try {
             java.util.ArrayList<net.minecraftforge.fluids.FluidStack> fluids = getStoredFluids();
             StringBuilder sb = new StringBuilder("§7仓内流体:");
@@ -241,7 +248,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                     .append("=")
                     .append(f.amount)
                     .append("mB");
-                if (++n >= 6) break;
+                if (++n >= 8) break;
             }
             if (n == 0) sb.append(" §8无");
             player.addChatMessage(new net.minecraft.util.ChatComponentText(sb.toString()));
@@ -251,25 +258,50 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         int row = 0;
         for (LineModule mod : mModules) {
             row++;
-            if (!mod.matchOk() || mod.match.recipe.mFluidInputs == null || mod.match.recipe.mFluidInputs.length == 0) {
+            if (!mod.matchOk()) {
                 continue;
             }
-            StringBuilder sb = new StringBuilder("§7行" + row + " 需流体:");
-            for (net.minecraftforge.fluids.FluidStack in : mod.match.recipe.mFluidInputs) {
-                if (in == null || in.amount <= 0) continue;
-                boolean ok;
-                try {
-                    ok = consumeInputFluid(in, true);
-                } catch (Throwable t) {
-                    ok = false;
+            StringBuilder st = new StringBuilder(
+                "§7序" + row
+                    + "(层"
+                    + mod.level
+                    + ") §f"
+                    + mod.state
+                    + (mod.running ? " " + mod.progress + "/" + mod.duration : "")
+                    + " §ehold:"
+                    + mod.holdItems.size()
+                    + "i/"
+                    + mod.holdFluids.size()
+                    + "f §7需:");
+            if (mod.match.recipe.mFluidInputs != null) {
+                for (net.minecraftforge.fluids.FluidStack in : mod.match.recipe.mFluidInputs) {
+                    if (in == null || in.amount <= 0) continue;
+                    boolean ok;
+                    try {
+                        ok = consumeInputFluid(in, true);
+                    } catch (Throwable t) {
+                        ok = false;
+                    }
+                    st.append(" §f")
+                        .append(in.getLocalizedName())
+                        .append("=")
+                        .append(in.amount)
+                        .append(ok ? "§a✓" : "§c✗");
                 }
-                sb.append(" §f")
-                    .append(in.getLocalizedName())
-                    .append("=")
-                    .append(in.amount)
-                    .append(ok ? "§a可取" : "§c取不到");
             }
-            player.addChatMessage(new net.minecraft.util.ChatComponentText(sb.toString()));
+            if (mod.match.recipe.mFluidOutputs != null && mod.match.recipe.mFluidOutputs.length > 0) {
+                st.append(" §7出液:");
+                int n = 0;
+                for (net.minecraftforge.fluids.FluidStack out : mod.match.recipe.mFluidOutputs) {
+                    if (out == null || out.amount <= 0) continue;
+                    st.append(" §b")
+                        .append(out.getLocalizedName())
+                        .append("=")
+                        .append(out.amount);
+                    if (++n >= 6) break;
+                }
+            }
+            player.addChatMessage(new net.minecraft.util.ChatComponentText(st.toString()));
         }
     }
 
@@ -560,6 +592,10 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             }
             if (insertIntoBusPools(mOutputBusses, stack, false)) {
                 mod.holdItems.remove(i);
+                continue;
+            }
+            if (!wanted && mOutputBusses.isEmpty() && mInputBusses.isEmpty()) {
+                mod.holdItems.remove(i);
             }
         }
     }
@@ -574,8 +610,11 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             }
             if (fillFluidInto(mOutputHatches, fluid)) {
                 mod.holdFluids.remove(i);
-            } else if (mOutputHatches.isEmpty()) {
-                mod.holdFluids.remove(i); // 没有任何流体出口仓：丢弃，防止卡死链条
+                continue;
+            }
+            // 下游要但罐满：保留 hold 等下轮；没人要且无流体出口仓才丢弃
+            if (!wanted && mOutputHatches.isEmpty()) {
+                mod.holdFluids.remove(i);
             }
         }
     }
