@@ -42,6 +42,39 @@ The controller then schedules the rows as a dependency chain: **materials alloca
 - **Rich diagnostics** — in-world tooltips and `/gtlinepack dump` show per-module state, missing materials, non-consumed input sourcing, and power usage.
 - **3 tiers of controller** (T1 = LV, T2 = HV, T3 = IV) with matching casings and assembler recipes (obscure circuit #23 to avoid recipe collision).
 
+---
+
+## 中文说明
+
+**GTLinePack（GT 产线装箱）** 是一个 GTNH（GregTech: New Horizons，Minecraft 1.7.10）附属 mod：把整条产线打包进**一个多方块结构**。在模块仓的每一行放入一台机器和一个 **AE2 编码样板**，样板决定该行的精确配方；玩家只需供应原料，控制器按"从前到后"的物料分配自动跑完整条链。
+
+### 特性
+- **AE2 编码样板作为配方来源**——解码样板并精确匹配机器配方池中的 GTRecipe（按原配方数量，不支持翻倍样板）。
+- **三档模块仓**：T1=8 行 / T2=16 行 / T3=32 行；**三档主机**：T1=LV / T2=HV / T3=IV，外壳各自对应，向下兼容模块仓。
+- **每模块电压档与自定义并行**（多方块主机才能设置）：基于 GT5U `OverclockCalculator`——单方块按原版逻辑超频，多方块按主机完美超频 + 并行；电路/不消耗输入由模块本地配置优先、mod 自动兜底。
+- **防跳电**：主机统计全部模块仓的最大/当前电流，超限模块拒绝启动（显示"过载"）。
+- **运行期维护检查**：会产生随机故障，需维护仓+工具维修。
+- **仓室全支持**：能源仓（含稀有）、输入/输出总线、流体输入/输出仓、可编程双输入仓、ME 输出仓/总线。
+- **丰富诊断**：模块槽悬停 tooltip 与 `/gtlinepack dump` 显示每模块状态、缺料明细、电路/辅助槽来源、耗电与过载原因。
+
+### 使用
+1. 组装机合成主机（注意配方使用电路 #23 防串）。
+2. 手持主机可预览结构：5×5×5 中空，主机在正面正中；至少 1 能源仓、1 维护仓、1 模块仓、1 对应档位外壳，其余任意面均可放置总线/仓室。
+3. 打开模块仓：每行放机器 + 编码样板；左键电压 ◀▶ / 并行 ◀▶ 调整档位与并行（Shift ±10，Ctrl ±100）；启停按钮可按行停用防止前线配方抢料。
+4. 原料经输入总线/输入仓供应，中间产物自动回流。
+
+### 配置
+`config/gtlinepack.cfg` → `[ids] idRangeStart`（默认 **32620**）：与其它 mod 撞号时修改此值错开；**改动后旧机器物品/方块需重新 give 放置**。
+
+### 命令
+```
+/gtlinepack give controller [2|3]   # 主机 T1-T3
+/gtlinepack give bus [2|3]          # 模块仓 T1-T3
+/gtlinepack dump                    # 输出主机与每模块诊断信息
+```
+
+---
+
 ## Requirements
 
 | Component | Version |
