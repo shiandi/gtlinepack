@@ -225,6 +225,31 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         }
     }
 
+    /** 重放 tryStart 的输入检查，返回第一个失败项（诊断用）。 */
+    private String starveReason(LineModule mod) {
+        if (!mod.matchOk()) return "无匹配配方";
+        gregtech.api.util.GTRecipe r = mod.match.recipe;
+        if (r.mInputs != null) {
+            for (ItemStack in : r.mInputs) {
+                if (in == null) continue;
+                if (in.stackSize <= 0) {
+                    if (!hasNonConsumed(mod, in))
+                        return "缺不消耗物品:" + in.getDisplayName() + "(meta" + in.getItemDamage() + ")";
+                } else if (!consumeInputItem(in, true)) {
+                    return "缺物品:" + in.getDisplayName() + "x" + in.stackSize;
+                }
+            }
+        }
+        if (r.mFluidInputs != null) {
+            for (FluidStack in : r.mFluidInputs) {
+                if (in != null && in.amount > 0 && !consumeInputFluid(in, true)) {
+                    return "缺流体:" + in.getLocalizedName() + "=" + in.amount;
+                }
+            }
+        }
+        return "无(应可启动)";
+    }
+
     /** 调试：打印控制器流体侧状态（供 /gtlinepack dump 调用）。 */
     public void debugDumpFluid(net.minecraft.entity.player.EntityPlayerMP player) {
         player.addChatMessage(
@@ -289,6 +314,13 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                         .append(in.amount)
                         .append(ok ? "§a✓" : "§c✗");
                 }
+            }
+            int itemIn = mod.match.recipe.mInputs == null ? 0 : mod.match.recipe.mInputs.length;
+            st.append(" §7物品入=")
+                .append(itemIn);
+            if (mod.state == LineModule.State.STARVED || mod.state == LineModule.State.NO_POWER) {
+                st.append(" §c原因:")
+                    .append(starveReason(mod));
             }
             if (mod.match.recipe.mFluidOutputs != null && mod.match.recipe.mFluidOutputs.length > 0) {
                 st.append(" §7出液:");
