@@ -6,7 +6,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
 
 import com.cleanroommc.modularui.api.drawable.IKey;
-import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.RichTooltip;
 import com.cleanroommc.modularui.utils.Alignment;
@@ -40,9 +39,9 @@ import gregtech.common.gui.modularui.hatch.base.MTEHatchBaseGui;
  */
 public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
 
-    private static final int SHOWN_PER_PAGE = 5;
+    private static final int SHOWN_PER_PAGE = 4;
     private static final int ROW_HEIGHT = SLOT_SIZE;
-    private static final int BLOCK_HEIGHT = SLOT_SIZE * 2;
+    private static final int BLOCK_HEIGHT = SLOT_SIZE * 3;
     private static final int BLOCK_GAP = 4;
 
     private static final int TIER_X = 18;
@@ -291,25 +290,12 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                         .slotGroup("gtlinepack_modules"))
                 .tooltipDynamic(tooltip -> appendDiagTooltip(tooltip, index)));
         block.child(
-            new ButtonWidget<>().size(TIER_WIDTH, ROW_HEIGHT)
+            new TextWidget<>(IKey.dynamic(() -> tierText(index) + matchStatusText(index))).width(TIER_WIDTH)
+                .height(ROW_HEIGHT)
                 .left(TIER_X)
                 .top(0)
-                .onMouseTapped(button -> {
-                    int maxTier = gregtech.api.enums.GTValues.VN.length - 1;
-                    if (Interactable.hasShiftDown()) {
-                        int p = machine.moduleParallel[index];
-                        parallelSync[index].setValue(p >= 64 ? 1 : p + 1);
-                    } else {
-                        int v = machine.moduleVoltage[index];
-                        voltageSync[index].setValue(v >= maxTier ? 0 : v + 1);
-                    }
-                    return true;
-                })
-                .tooltipDynamic(tooltip -> appendPowerTooltip(tooltip, index))
-                .child(
-                    new TextWidget<>(IKey.dynamic(() -> powerLabel(index))).width(TIER_WIDTH)
-                        .height(ROW_HEIGHT)
-                        .textAlign(Alignment.CenterLeft)));
+                .textAlign(Alignment.CenterLeft)
+                .tooltipDynamic(tooltip -> appendPowerTooltip(tooltip, index)));
         // 第 2 行等级列：配方匹配状态（✓/✗）
         block.child(
             new ItemSlot().size(SLOT_SIZE, SLOT_SIZE)
@@ -383,6 +369,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     .top(SLOT_SIZE));
         }
 
+        addPowerRow(block, index);
         return block;
     }
 
@@ -704,22 +691,114 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         return cachedPatternInfo[module];
     }
 
-    private String powerLabel(int index) {
-        String base = tierText(index);
-        int p = machine.moduleParallel[index];
-        if (p > 1) base += "§7P" + p;
-        return base + matchStatusText(index);
-    }
-
     private void appendPowerTooltip(RichTooltip tooltip, int index) {
         tooltip.addLine("§e电力 / 超频 / 并行");
         String info = pushedPowerInfo[index];
-        tooltip.addLine(info == null || info.isEmpty() ? "§8(待同步)" : info);
-        tooltip.addLine("§7左键: 电压档 +1（0=自动，单方块无效）");
-        tooltip.addLine("§7Shift+左键: 并行 +1（仅多方块）");
+        tooltip.addLine(info == null || info.isEmpty() ? "§f(待同步)" : info);
+        if (isMulti(index)) {
+            tooltip.addLine("§f下方 ◀▶ 调电压档（自动→各档）与并行数");
+        } else {
+            tooltip.addLine("§f单方块：电压=机器等级、并行固定 1，不可调");
+        }
         String sum = pushedSummary[0];
         if (sum != null && !sum.isEmpty()) tooltip.addLine(sum);
         appendMatchTooltip(tooltip, index);
+    }
+
+    /** 是否多方块主机（tier<0）；单方块电压/并行锁定。 */
+    private boolean isMulti(int index) {
+        ItemStack m = viewMachine(index);
+        if (m == null) return false;
+        MachineRecognition.Result r = MachineRecognition.validate(m);
+        return r.ok() && r.tier < 0;
+    }
+
+    private String voltageValueText(int index) {
+        if (!isMulti(index)) {
+            ItemStack m = viewMachine(index);
+            if (m == null) return "-";
+            MachineRecognition.Result r = MachineRecognition.validate(m);
+            return r.tier >= 0 ? "§e" + r.tierName() : "-";
+        }
+        int v = machine.moduleVoltage[index];
+        return v == 0 ? "§b自动"
+            : "§e" + gregtech.api.enums.GTValues.VN[Math.min(v, gregtech.api.enums.GTValues.VN.length - 1)];
+    }
+
+    private String parallelValueText(int index) {
+        return isMulti(index) ? ("§e" + machine.moduleParallel[index]) : "§f1";
+    }
+
+    /** 第 3 行：独立的电压 / 并行 ◀▶ 控件 + 耗电超频信息。 */
+    private void addPowerRow(ParentWidget<?> block, int index) {
+        int y = SLOT_SIZE * 2;
+        block.child(
+            new TextWidget<>("§f电压").width(24)
+                .height(SLOT_SIZE)
+                .left(0)
+                .top(y)
+                .textAlign(Alignment.CenterLeft));
+        block.child(
+            stepButton(index, -1, true).left(24)
+                .top(y));
+        block.child(
+            new TextWidget<>(IKey.dynamic(() -> voltageValueText(index))).width(34)
+                .height(SLOT_SIZE)
+                .left(36)
+                .top(y)
+                .textAlign(Alignment.Center));
+        block.child(
+            stepButton(index, 1, true).left(70)
+                .top(y));
+        block.child(
+            new TextWidget<>("§f并行").width(24)
+                .height(SLOT_SIZE)
+                .left(88)
+                .top(y)
+                .textAlign(Alignment.CenterLeft));
+        block.child(
+            stepButton(index, -1, false).left(112)
+                .top(y));
+        block.child(
+            new TextWidget<>(IKey.dynamic(() -> parallelValueText(index))).width(28)
+                .height(SLOT_SIZE)
+                .left(124)
+                .top(y)
+                .textAlign(Alignment.Center));
+        block.child(
+            stepButton(index, 1, false).left(152)
+                .top(y));
+        block.child(
+            new TextWidget<>(IKey.dynamic(() -> pushedPowerInfo[index] == null ? "" : pushedPowerInfo[index]))
+                .width(BOARD_WIDTH - 170)
+                .height(SLOT_SIZE)
+                .left(170)
+                .top(y)
+                .textAlign(Alignment.CenterLeft));
+    }
+
+    private ButtonWidget<?> stepButton(int index, int delta, boolean voltage) {
+        return new ButtonWidget<>().size(12, SLOT_SIZE)
+            .onMouseTapped(b -> {
+                if (!isMulti(index)) return true;
+                if (voltage) {
+                    int maxTier = gregtech.api.enums.GTValues.VN.length - 1;
+                    int nv = machine.moduleVoltage[index] + delta;
+                    if (nv < 0) nv = maxTier;
+                    if (nv > maxTier) nv = 0;
+                    voltageSync[index].setValue(nv);
+                } else {
+                    int np = machine.moduleParallel[index] + delta;
+                    if (np < 1) np = 64;
+                    if (np > 64) np = 1;
+                    parallelSync[index].setValue(np);
+                }
+                return true;
+            })
+            .child(
+                new TextWidget<>(delta < 0 ? "§f◀" : "§f▶").width(12)
+                    .height(SLOT_SIZE)
+                    .textAlign(Alignment.Center));
     }
 
     private String tierText(int index) {

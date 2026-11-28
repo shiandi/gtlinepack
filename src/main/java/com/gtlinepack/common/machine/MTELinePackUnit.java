@@ -238,20 +238,47 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         }
         currentDraw = draw;
         currentAmps = maxVoltage > 0 ? (draw + maxVoltage - 1) / maxVoltage : 0;
+        int running = 0;
+        for (LineModule mod : mModules) {
+            if (mod.running) running++;
+        }
         String vn = maxVoltage > 0 ? GTValues.VN[Math.min(GTUtility.getTier(maxVoltage), GTValues.VN.length - 1)] : "-";
-        String summary = "§e" + vn
-            + " §7最大 "
+        // 紧凑版（模块仓底部条）
+        String compact = "§e" + vn
+            + " §f最大 "
             + maxAmps
             + "A/"
             + maxEU
-            + "EU/t §f当前 "
+            + "EU/t §a当前 "
             + currentAmps
             + "A/"
             + currentDraw
             + "EU/t";
-        this.powerSummaryText = summary;
+        // 完整版（主机界面，多行，统计所有模块仓）
+        String full = "§e整机供电 §f(" + mModuleBuses.size()
+            + " 模块仓 / "
+            + mModules.size()
+            + " 模块)\n"
+            + "§f电压档: §e"
+            + vn
+            + "\n"
+            + "§f最大输入: §e"
+            + maxAmps
+            + " A §f/ §e"
+            + maxEU
+            + " EU/t\n"
+            + "§f当前消耗: §a"
+            + currentAmps
+            + " A §f/ §a"
+            + currentDraw
+            + " EU/t\n"
+            + "§f运行模块: §a"
+            + running
+            + " §f/ "
+            + mModules.size();
+        this.powerSummaryText = full;
         for (MTEHatchLinePackBus bus : mModuleBuses) {
-            bus.clientPowerSummary = summary;
+            bus.clientPowerSummary = compact;
         }
     }
 
@@ -295,10 +322,10 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         MachineRecognition.Result rec = MachineRecognition.validate(m);
         sb.append("§e机器: §f")
             .append(rec.machineName);
-        if (rec.tier >= 0) sb.append(" §7(")
+        if (rec.tier >= 0) sb.append(" §b(")
             .append(rec.tierName())
             .append(")");
-        sb.append("\n§7状态: §f")
+        sb.append("\n§b状态: §f")
             .append(stateName(mod.state));
         if (mod.running) sb.append(" ")
             .append(mod.progress)
@@ -311,10 +338,10 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         }
         gregtech.api.util.GTRecipe r = mod.match.recipe;
         int n = Math.max(1, mod.parallel);
-        sb.append("\n§7电力: §f")
+        sb.append("\n§b电力: §f")
             .append(mod.euPerTick)
             .append(" EU/t");
-        if (mod.isMultiblock) sb.append(" §7超频")
+        if (mod.isMultiblock) sb.append(" §b超频")
             .append(mod.ocCount)
             .append(" 并行")
             .append(mod.parallel);
@@ -322,15 +349,15 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             for (ItemStack in : r.mInputs) {
                 if (in == null) continue;
                 if (in.stackSize <= 0) {
-                    sb.append("\n§7不消耗: §f")
+                    sb.append("\n§b不消耗: §f")
                         .append(in.getDisplayName())
-                        .append(" §7→ ")
+                        .append(" §b→ ")
                         .append(nonConsumedSource(mod, in));
                 } else {
                     ItemStack need = in.copy();
                     need.stackSize = in.stackSize * n;
                     boolean ok = consumeInputItem(need, true);
-                    sb.append("\n§7需物品: §f")
+                    sb.append("\n§b需物品: §f")
                         .append(in.getDisplayName())
                         .append(" x")
                         .append(need.stackSize)
@@ -344,7 +371,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                 FluidStack need = in.copy();
                 need.amount = in.amount * n;
                 boolean ok = consumeInputFluid(need, true);
-                sb.append("\n§7需流体: §f")
+                sb.append("\n§b需流体: §f")
                     .append(in.getLocalizedName())
                     .append(" ")
                     .append(need.amount)
@@ -363,7 +390,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                 .append(maxEU);
         }
         if (mod.state == LineModule.State.NO_POWER) sb.append("\n§6缺电: 能源仓供电不足");
-        sb.append("\n§7产物暂存: §f")
+        sb.append("\n§b产物暂存: §f")
             .append(mod.holdItems.size())
             .append(" 物品 / ")
             .append(mod.holdFluids.size())
@@ -376,11 +403,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             int pct = mod.running && mod.duration > 0 ? mod.progress * 99 / mod.duration : 0;
             mod.bus.clientRuntimeState[mod.row] = mod.state.ordinal() * 100 + pct;
             mod.bus.clientModuleEUt[mod.row] = mod.euPerTick;
-            String tn = mod.voltageTier >= 0 && mod.voltageTier < GTValues.VN.length ? GTValues.VN[mod.voltageTier]
-                : "?";
-            mod.bus.clientPowerInfo[mod.row] = mod.isMultiblock
-                ? ("§e" + tn + " §7OC" + mod.ocCount + " P" + mod.parallel + " §f" + mod.euPerTick + "EU/t")
-                : ("§e" + tn + " §7原版 §f" + mod.euPerTick + "EU/t");
+            mod.bus.clientPowerInfo[mod.row] = "§f耗电 §a" + mod.euPerTick + " §fEU/t §b超频" + mod.ocCount;
         }
     }
 

@@ -40,7 +40,7 @@ public class MTELinePackUnitGui extends MTEMultiBlockBaseGui<MTELinePackUnit> {
         col.child(
             new TextWidget<>(IKey.dynamic(() -> pushedSummary[0] == null ? "" : pushedSummary[0]))
                 .width(getBasePanelWidth())
-                .height(10)
+                .height(52)
                 .textAlign(Alignment.CenterLeft));
         return col;
     }
