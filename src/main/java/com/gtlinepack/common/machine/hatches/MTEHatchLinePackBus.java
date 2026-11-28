@@ -50,9 +50,20 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     public final boolean[] moduleEnabled = new boolean[MODULE_SLOTS];
     /** 控制器写入的运行状态显示（服务端）：State.ordinal * 100 + 进度百分比。 */
     public final int[] clientRuntimeState = new int[MODULE_SLOTS];
+    /** 每模块电压档（0 = 自动；多方块用主机供电档，单方块用机器自身 mTier）。 */
+    public final int[] moduleVoltage = new int[MODULE_SLOTS];
+    /** 每模块并行数（仅多方块主机生效，≥1）。 */
+    public final int[] moduleParallel = new int[MODULE_SLOTS];
+    /** 控制器写入的每模块电力显示：EUt（服务端）。 */
+    public final long[] clientModuleEUt = new long[MODULE_SLOTS];
+    /** 控制器写入的每模块电力显示文本（电压档/超频/并行/EUt）。 */
+    public final String[] clientPowerInfo = new String[MODULE_SLOTS];
+    /** 控制器写入的整机电力汇总文本。 */
+    public String clientPowerSummary = "";
 
     {
         java.util.Arrays.fill(moduleEnabled, true);
+        java.util.Arrays.fill(moduleParallel, 1);
     }
 
     public MTEHatchLinePackBus(int aID, String aName, String aNameRegional) {
@@ -74,6 +85,8 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
         for (int i = 0; i < MODULE_SLOTS; i++) {
             if (moduleCircuit[i] != 0) circuitTag.setInteger("c" + i, moduleCircuit[i]);
             if (!moduleEnabled[i]) circuitTag.setBoolean("off" + i, true);
+            if (moduleVoltage[i] != 0) circuitTag.setInteger("v" + i, moduleVoltage[i]);
+            if (moduleParallel[i] != 1) circuitTag.setInteger("p" + i, moduleParallel[i]);
         }
         aNBT.setTag("gtlinepack_circuits", circuitTag);
     }
@@ -87,6 +100,8 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
         for (int i = 0; i < MODULE_SLOTS; i++) {
             moduleCircuit[i] = circuitTag.getInteger("c" + i);
             moduleEnabled[i] = !circuitTag.getBoolean("off" + i);
+            moduleVoltage[i] = circuitTag.getInteger("v" + i);
+            moduleParallel[i] = circuitTag.hasKey("p" + i) ? Math.max(1, circuitTag.getInteger("p" + i)) : 1;
         }
     }
 

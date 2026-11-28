@@ -10,7 +10,11 @@ import net.minecraftforge.oredict.OreDictionary;
 
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
 
+import gregtech.api.enums.GTValues;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
+import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
+import gregtech.api.util.GTUtility;
+import gregtech.api.util.OverclockCalculator;
 
 /**
  * 调度器的运行模块：模块仓的一个 (bus, row) = 一个模块。
@@ -38,7 +42,9 @@ public final class LineModule {
         /** 缺料。 */
         STARVED,
         /** 缺电。 */
-        NO_POWER
+        NO_POWER,
+        /** 过载：启动会超过主机最大输入电流（防跳电）。 */
+        OVERLOAD
     }
 
     public final MTEHatchLinePackBus bus;
@@ -64,6 +70,14 @@ public final class LineModule {
     /** 拓扑层级：0 = 只吃外部原料；越大越靠后。 */
     public int level;
 
+    /** 电力/超频/并行（computePower 计算）。 */
+    public boolean isMultiblock;
+    public int machineTier = -1;
+    public int voltageTier;
+    public int parallel = 1;
+    public int ocCount;
+    int lastVoltage, lastParallel;
+
     public LineModule(MTEHatchLinePackBus bus, int row) {
         this.bus = bus;
         this.row = row;
@@ -76,7 +90,16 @@ public final class LineModule {
         ItemStack a = bus.getStackInSlot(bus.auxSlot(row));
         int c = bus.moduleCircuit[row];
         boolean e = bus.moduleEnabled[row];
-        if (m == lastMachine && p == lastPattern && a == lastAux && c == lastCircuit && e == lastEnabled) {
+        int v = bus.moduleVoltage[row];
+        int pa = bus.moduleParallel[row];
+        if (
+            m == lastMachine && p == lastPattern
+                && a == lastAux
+                && c == lastCircuit
+                && e == lastEnabled
+                && v == lastVoltage
+                && pa == lastParallel
+        ) {
             return false;
         }
         lastMachine = m;
@@ -84,8 +107,12 @@ public final class LineModule {
         lastAux = a;
         lastCircuit = c;
         lastEnabled = e;
+        lastVoltage = v;
+        lastParallel = pa;
 
         machineMte = MachineRecognition.resolve(m);
+        isMultiblock = machineMte instanceof MTEMultiBlockBase;
+        machineTier = MachineRecognition.validate(m).tier;
         PatternInfo info = PatternInfo.decode(p, world);
         if (!e) {
             state = State.DISABLED;
@@ -109,6 +136,47 @@ public final class LineModule {
         List<ItemStack> list = new ArrayList<>();
         if (stack != null) list.add(stack);
         return list;
+    }
+
+    /** 按电压档计算超频/并行/耗电。单方块原版超频；多方块完美超频 + 自定义并行。 */
+    public void computePower(long controllerVoltage) {
+        if (!matchOk()) {
+            euPerTick = 0;
+            ocCount = 0;
+            parallel = 1;
+            voltageTier = 0;
+            return;
+        }
+        gregtech.api.util.GTRecipe r = match.recipe;
+        int tier;
+        if (isMultiblock) {
+            int set = bus.moduleVoltage[row];
+            tier = set > 0 ? set : GTUtility.getTier(controllerVoltage);
+            parallel = Math.max(1, bus.moduleParallel[row]);
+        } else {
+            tier = machineTier >= 0 ? machineTier : GTUtility.getTier(controllerVoltage);
+            parallel = 1;
+        }
+        if (tier < 0) tier = 0;
+        if (tier >= GTValues.V.length) tier = GTValues.V.length - 1;
+        voltageTier = tier;
+        long voltage = GTValues.V[tier];
+        try {
+            OverclockCalculator calc = new OverclockCalculator().setRecipeEUt(Math.max(0, r.mEUt))
+                .setDuration(Math.max(1, r.mDuration))
+                .setEUt(voltage)
+                .setAmperage(1)
+                .setParallel(1);
+            if (isMultiblock) calc.enablePerfectOC();
+            calc.calculate();
+            euPerTick = Math.max(0, calc.getConsumption()) * parallel;
+            duration = Math.max(1, calc.getDuration());
+            ocCount = calc.getPerformedOverclocks();
+        } catch (Throwable t) {
+            euPerTick = Math.max(0, r.mEUt) * parallel;
+            duration = Math.max(1, r.mDuration);
+            ocCount = 0;
+        }
     }
 
     public boolean matchOk() {

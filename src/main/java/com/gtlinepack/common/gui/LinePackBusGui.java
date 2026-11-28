@@ -6,6 +6,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
 
 import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.RichTooltip;
 import com.cleanroommc.modularui.utils.Alignment;
@@ -67,6 +68,10 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private final ItemStack[] cachedMachineForMatch = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
     private final CircuitSlotHandler circuitHandler;
     private final IntSyncValue[] enabledSync = new IntSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final IntSyncValue[] voltageSync = new IntSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final IntSyncValue[] parallelSync = new IntSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final String[] pushedPowerInfo = new String[MTEHatchLinePackBus.MODULE_SLOTS];
+    private final String[] pushedSummary = new String[1];
 
     /** 服务端推送的槽位内容（客户端用）：机器 / 样板 / 辅助。 */
     private final ItemStack[] pushedMachine = new ItemStack[MTEHatchLinePackBus.MODULE_SLOTS];
@@ -106,7 +111,42 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             }).allowC2S();
             enabledSync[i] = en;
             syncManager.syncValue("gtlinepack_enabled_" + i, en);
+
+            IntSyncValue volt = new IntSyncValue(() -> machine.moduleVoltage[index], value -> {
+                machine.moduleVoltage[index] = value;
+                if (
+                    !machine.getBaseMetaTileEntity()
+                        .isClientSide()
+                ) machine.getBaseMetaTileEntity()
+                    .markDirty();
+            }).allowC2S();
+            voltageSync[i] = volt;
+            syncManager.syncValue("gtlinepack_volt_" + i, volt);
+
+            IntSyncValue para = new IntSyncValue(() -> machine.moduleParallel[index], value -> {
+                machine.moduleParallel[index] = Math.max(1, value);
+                if (
+                    !machine.getBaseMetaTileEntity()
+                        .isClientSide()
+                ) machine.getBaseMetaTileEntity()
+                    .markDirty();
+            }).allowC2S();
+            parallelSync[i] = para;
+            syncManager.syncValue("gtlinepack_para_" + i, para);
+
+            StringSyncValue pi = new StringSyncValue(
+                () -> pushedPowerInfo[index] == null ? "" : pushedPowerInfo[index],
+                v -> pushedPowerInfo[index] = v,
+                () -> machine.clientPowerInfo[index] == null ? "" : machine.clientPowerInfo[index],
+                v -> {});
+            syncManager.syncValue("gtlinepack_power_" + i, pi);
         }
+        StringSyncValue ps = new StringSyncValue(
+            () -> pushedSummary[0] == null ? "" : pushedSummary[0],
+            v -> pushedSummary[0] = v,
+            () -> machine.clientPowerSummary == null ? "" : machine.clientPowerSummary,
+            v -> {});
+        syncManager.syncValue("gtlinepack_power_summary", ps);
         for (int i = 0; i < MTEHatchLinePackBus.MODULE_SLOTS; i++) {
             final int row = i;
             registerPush(
@@ -218,6 +258,14 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                         .height(SLOT_SIZE)
                         .textAlign(Alignment.Center)));
 
+        board.child(
+            new TextWidget<>(IKey.dynamic(() -> pushedSummary[0] == null ? "" : pushedSummary[0]))
+                .width(BOARD_WIDTH - 120)
+                .height(SLOT_SIZE)
+                .left(120)
+                .top(pageRowY)
+                .textAlign(Alignment.CenterLeft));
+
         return content.child(board);
     }
 
@@ -234,12 +282,25 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     new ModularSlot(machine.inventoryHandler, machine.moduleSlot(index))
                         .slotGroup("gtlinepack_modules")));
         block.child(
-            new TextWidget<>(IKey.dynamic(() -> tierText(index) + matchStatusText(index))).width(TIER_WIDTH)
-                .height(ROW_HEIGHT)
+            new ButtonWidget<>().size(TIER_WIDTH, ROW_HEIGHT)
                 .left(TIER_X)
                 .top(0)
-                .textAlign(Alignment.CenterLeft)
-                .tooltipDynamic(tooltip -> appendMatchTooltip(tooltip, index)));
+                .onMouseTapped(button -> {
+                    int maxTier = gregtech.api.enums.GTValues.VN.length - 1;
+                    if (Interactable.hasShiftDown()) {
+                        int p = machine.moduleParallel[index];
+                        parallelSync[index].setValue(p >= 64 ? 1 : p + 1);
+                    } else {
+                        int v = machine.moduleVoltage[index];
+                        voltageSync[index].setValue(v >= maxTier ? 0 : v + 1);
+                    }
+                    return true;
+                })
+                .tooltipDynamic(tooltip -> appendPowerTooltip(tooltip, index))
+                .child(
+                    new TextWidget<>(IKey.dynamic(() -> powerLabel(index))).width(TIER_WIDTH)
+                        .height(ROW_HEIGHT)
+                        .textAlign(Alignment.CenterLeft)));
         // 第 2 行等级列：配方匹配状态（✓/✗）
         block.child(
             new ItemSlot().size(SLOT_SIZE, SLOT_SIZE)
@@ -620,6 +681,24 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         }
         cachedPatternStack[module] = pattern;
         return cachedPatternInfo[module];
+    }
+
+    private String powerLabel(int index) {
+        String base = tierText(index);
+        int p = machine.moduleParallel[index];
+        if (p > 1) base += "§7P" + p;
+        return base + matchStatusText(index);
+    }
+
+    private void appendPowerTooltip(RichTooltip tooltip, int index) {
+        tooltip.addLine("§e电力 / 超频 / 并行");
+        String info = pushedPowerInfo[index];
+        tooltip.addLine(info == null || info.isEmpty() ? "§8(待同步)" : info);
+        tooltip.addLine("§7左键: 电压档 +1（0=自动，单方块无效）");
+        tooltip.addLine("§7Shift+左键: 并行 +1（仅多方块）");
+        String sum = pushedSummary[0];
+        if (sum != null && !sum.isEmpty()) tooltip.addLine(sum);
+        appendMatchTooltip(tooltip, index);
     }
 
     private String tierText(int index) {

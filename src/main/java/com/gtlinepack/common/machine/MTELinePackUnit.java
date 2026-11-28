@@ -24,6 +24,7 @@ import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
 
 import gregtech.api.GregTechAPI;
+import gregtech.api.enums.GTValues;
 import gregtech.api.enums.Textures;
 import gregtech.api.interfaces.IHatchElement;
 import gregtech.api.interfaces.ITexture;
@@ -75,6 +76,10 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     /** 调度器运行模块（M3d）。 */
     private final ArrayList<LineModule> mModules = new ArrayList<>();
     private boolean mLevelsDirty = true;
+    /** 主机供电信息（每 tick 更新，供 GUI 与防跳电）。 */
+    public long maxVoltage, maxAmps, maxEU, currentDraw, currentAmps;
+    /** 主机 GUI 电力汇总文本（服务端推送）。 */
+    public String powerSummaryText = "";
 
     private static final String STRUCTURE_PIECE_MAIN = "main";
     private static final int CASING_META = 0;
@@ -197,6 +202,10 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             computeLevels();
             mLevelsDirty = false;
         }
+        updatePowerInfo();
+        for (LineModule mod : mModules) {
+            if (!mod.running) mod.computePower(maxVoltage);
+        }
 
         boolean anyRunning = false;
         for (LineModule mod : mModules) {
@@ -218,10 +227,43 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     }
 
     /** 把模块状态写进各仓的显示字段（GUI 经同步值拉取）。 */
+    private void updatePowerInfo() {
+        maxVoltage = getMaxInputVoltage();
+        maxAmps = getMaxInputAmps();
+        maxEU = getMaxInputEu();
+        long draw = 0;
+        for (LineModule mod : mModules) {
+            if (mod.running) draw += mod.euPerTick;
+        }
+        currentDraw = draw;
+        currentAmps = maxVoltage > 0 ? (draw + maxVoltage - 1) / maxVoltage : 0;
+        String vn = maxVoltage > 0 ? GTValues.VN[Math.min(GTUtility.getTier(maxVoltage), GTValues.VN.length - 1)] : "-";
+        String summary = "§e" + vn
+            + " §7最大 "
+            + maxAmps
+            + "A/"
+            + maxEU
+            + "EU/t §f当前 "
+            + currentAmps
+            + "A/"
+            + currentDraw
+            + "EU/t";
+        this.powerSummaryText = summary;
+        for (MTEHatchLinePackBus bus : mModuleBuses) {
+            bus.clientPowerSummary = summary;
+        }
+    }
+
     private void updateDisplayStates() {
         for (LineModule mod : mModules) {
             int pct = mod.running && mod.duration > 0 ? mod.progress * 99 / mod.duration : 0;
             mod.bus.clientRuntimeState[mod.row] = mod.state.ordinal() * 100 + pct;
+            mod.bus.clientModuleEUt[mod.row] = mod.euPerTick;
+            String tn = mod.voltageTier >= 0 && mod.voltageTier < GTValues.VN.length ? GTValues.VN[mod.voltageTier]
+                : "?";
+            mod.bus.clientPowerInfo[mod.row] = mod.isMultiblock
+                ? ("§e" + tn + " §7OC" + mod.ocCount + " P" + mod.parallel + " §f" + mod.euPerTick + "EU/t")
+                : ("§e" + tn + " §7原版 §f" + mod.euPerTick + "EU/t");
         }
     }
 
@@ -615,7 +657,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     /** 推进运行中的模块；完成时产物入 hold。返回是否仍运行。 */
     private boolean tickRunning(LineModule mod) {
-        long eu = mod.match.recipe.mEUt;
+        long eu = mod.euPerTick;
         if (eu > 0 && !drainLinePower(eu)) {
             mod.state = LineModule.State.NO_POWER;
             return true; // 保持运行标志，等电
@@ -625,18 +667,23 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         if (mod.progress < mod.duration) return true;
         // 完成：产物入 hold（下一 tick 路由）
         gregtech.api.util.GTRecipe r = mod.match.recipe;
+        int n = Math.max(1, mod.parallel);
         if (r.mOutputs != null) {
             for (int oi = 0; oi < r.mOutputs.length; oi++) {
                 ItemStack out = r.mOutputs[oi];
                 if (out == null || out.stackSize <= 0) continue;
                 int chance = chanceAt(r, oi);
                 if (chance < 10000 && mRandom.nextInt(10000) >= chance) continue;
-                mod.holdItems.add(out.copy());
+                for (int k = 0; k < n; k++) mod.holdItems.add(out.copy());
             }
         }
         if (r.mFluidOutputs != null) {
             for (FluidStack out : r.mFluidOutputs) {
-                if (out != null && out.amount > 0) mod.holdFluids.add(out.copy());
+                if (out != null && out.amount > 0) {
+                    FluidStack fo = out.copy();
+                    fo.amount = out.amount * n;
+                    mod.holdFluids.add(fo);
+                }
             }
         }
         if (mod.holdItems.size() > 128) mod.holdItems.subList(128, mod.holdItems.size())
@@ -661,37 +708,56 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     private boolean tryStart(LineModule mod) {
         gregtech.api.util.GTRecipe r = mod.match.recipe;
-        // 1) 模拟消耗
+        int n = Math.max(1, mod.parallel);
+        // 防跳电：当前运行总耗 + 本模块耗 不得超过主机最大输入
+        if (mod.euPerTick > 0 && maxEU > 0 && currentDraw + mod.euPerTick > maxEU) {
+            mod.state = LineModule.State.OVERLOAD;
+            return false;
+        }
+        // 1) 模拟消耗（按并行缩放）
         if (r.mInputs != null) {
             for (ItemStack in : r.mInputs) {
                 if (in == null) continue;
                 if (in.stackSize <= 0) {
                     if (!hasNonConsumed(mod, in)) return markStarved(mod);
-                } else if (!consumeInputItem(in, true)) return markStarved(mod);
+                } else {
+                    ItemStack need = in.copy();
+                    need.stackSize = in.stackSize * n;
+                    if (!consumeInputItem(need, true)) return markStarved(mod);
+                }
             }
         }
         if (r.mFluidInputs != null) {
             for (FluidStack in : r.mFluidInputs) {
-                if (in != null && !consumeInputFluid(in, true)) return markStarved(mod);
+                if (in == null || in.amount <= 0) continue;
+                FluidStack need = in.copy();
+                need.amount = in.amount * n;
+                if (!consumeInputFluid(need, true)) return markStarved(mod);
             }
         }
         // 2) 实际消耗
         if (r.mInputs != null) {
             for (ItemStack in : r.mInputs) {
-                if (in == null || in.stackSize <= 0) continue; // 不消耗输入不扣
-                consumeInputItem(in, false);
+                if (in == null || in.stackSize <= 0) continue;
+                ItemStack need = in.copy();
+                need.stackSize = in.stackSize * n;
+                consumeInputItem(need, false);
             }
         }
         if (r.mFluidInputs != null) {
             for (FluidStack in : r.mFluidInputs) {
-                if (in != null) consumeInputFluid(in, false);
+                if (in == null || in.amount <= 0) continue;
+                FluidStack need = in.copy();
+                need.amount = in.amount * n;
+                consumeInputFluid(need, false);
             }
         }
         mod.running = true;
         mod.progress = 0;
-        mod.duration = Math.max(1, r.mDuration);
-        mod.euPerTick = Math.max(0, r.mEUt);
+        if (mod.duration <= 0) mod.duration = Math.max(1, r.mDuration);
+        if (mod.euPerTick <= 0) mod.euPerTick = Math.max(0, r.mEUt);
         mod.state = LineModule.State.RUNNING;
+        currentDraw += mod.euPerTick;
         return true;
     }
 
@@ -938,8 +1004,32 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     }
 
     @Override
+    protected gregtech.common.gui.modularui.multiblock.base.MTEMultiBlockBaseGui<?> getGui() {
+        try {
+            return new com.gtlinepack.common.gui.MTELinePackUnitGui(this);
+        } catch (Throwable t) {
+            return super.getGui();
+        }
+    }
+
+    @Override
     public ITexture[] getTexture(IGregTechTileEntity aBaseMetaTileEntity, ForgeDirection side, ForgeDirection aFacing,
         int colorIndex, boolean aActive, boolean redstoneLevel) {
+        // 主机用 GT 标准机器主机材质（按供电电压档着色），不再用结构外壳材质
+        ITexture[][] casings = Textures.BlockIcons.MACHINE_CASINGS;
+        if (casings != null && casings.length > 0) {
+            int tier = 3;
+            try {
+                long v = getMaxInputVoltage();
+                if (v > 0) tier = GTUtility.getTier(v);
+            } catch (Throwable ignored) {}
+            if (tier < 0) tier = 0;
+            if (tier >= casings.length) tier = casings.length - 1;
+            ITexture[] row = casings[tier];
+            if (row != null && row.length > 0 && row[0] != null) {
+                return new ITexture[] { row[0] };
+            }
+        }
         return new ITexture[] { getCasingTexture() };
     }
 
