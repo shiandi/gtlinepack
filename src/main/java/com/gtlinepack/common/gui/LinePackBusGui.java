@@ -6,6 +6,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
 
 import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.RichTooltip;
 import com.cleanroommc.modularui.utils.Alignment;
@@ -71,6 +72,9 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private final IntSyncValue[] parallelSync = new IntSyncValue[MTEHatchLinePackBus.MODULE_SLOTS];
     private final String[] pushedPowerInfo = new String[MTEHatchLinePackBus.MODULE_SLOTS];
     private final String[] pushedDiag = new String[MTEHatchLinePackBus.MODULE_SLOTS];
+    /** 主机推送：电压档设置上限（能源仓等级+1）。 */
+    private int clientVoltCap = 14;
+    private int clientParallelCap = 256;
     private final String[] pushedSummary = new String[1];
 
     /** 服务端推送的槽位内容（客户端用）：机器 / 样板 / 辅助。 */
@@ -124,7 +128,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             syncManager.syncValue("gtlinepack_volt_" + i, volt);
 
             IntSyncValue para = new IntSyncValue(() -> machine.moduleParallel[index], value -> {
-                machine.moduleParallel[index] = Math.max(1, value);
+                machine.moduleParallel[index] = Math.min(256, Math.max(1, value));
                 if (
                     !machine.getBaseMetaTileEntity()
                         .isClientSide()
@@ -147,6 +151,12 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             () -> machine.clientPowerSummary == null ? "" : machine.clientPowerSummary,
             v -> {});
         syncManager.syncValue("gtlinepack_power_summary", ps);
+        IntSyncValue cap = new IntSyncValue(
+            () -> clientVoltCap,
+            v -> clientVoltCap = v,
+            () -> machine.clientVoltageCap,
+            v -> {});
+        syncManager.syncValue("gtlinepack_voltcap", cap);
         for (int i = 0; i < MTEHatchLinePackBus.MODULE_SLOTS; i++) {
             final int row = i;
             registerPush(
@@ -696,7 +706,11 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         String info = pushedPowerInfo[index];
         tooltip.addLine(info == null || info.isEmpty() ? "§f(待同步)" : info);
         if (isMulti(index)) {
-            tooltip.addLine("§f下方 ◀▶ 调电压档（自动→各档）与并行数");
+            tooltip.addLine(
+                "§f电压 ◀▶：0=自动 .. 上限 "
+                    + gregtech.api.enums.GTValues.VN[Math.min(clientVoltCap, gregtech.api.enums.GTValues.VN.length - 1)]
+                    + "（能源仓+1）");
+            tooltip.addLine("§f并行 ◀▶：点=±1，Shift=±10，Ctrl=±100（1-" + clientParallelCap + "）");
         } else {
             tooltip.addLine("§f单方块：电压=机器等级、并行固定 1，不可调");
         }
@@ -782,15 +796,16 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             .onMouseTapped(b -> {
                 if (!isMulti(index)) return true;
                 if (voltage) {
-                    int maxTier = gregtech.api.enums.GTValues.VN.length - 1;
+                    int cap = Math.max(1, clientVoltCap);
                     int nv = machine.moduleVoltage[index] + delta;
-                    if (nv < 0) nv = maxTier;
-                    if (nv > maxTier) nv = 0;
+                    if (nv < 0) nv = cap;
+                    if (nv > cap) nv = 0;
                     voltageSync[index].setValue(nv);
                 } else {
-                    int np = machine.moduleParallel[index] + delta;
-                    if (np < 1) np = 64;
-                    if (np > 64) np = 1;
+                    int step = Interactable.hasControlDown() ? 100 : (Interactable.hasShiftDown() ? 10 : 1);
+                    int np = machine.moduleParallel[index] + delta * step;
+                    if (np < 1) np = clientParallelCap;
+                    if (np > clientParallelCap) np = 1;
                     parallelSync[index].setValue(np);
                 }
                 return true;

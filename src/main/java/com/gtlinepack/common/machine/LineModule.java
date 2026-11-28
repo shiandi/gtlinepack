@@ -139,7 +139,7 @@ public final class LineModule {
     }
 
     /** 按电压档计算超频/并行/耗电。单方块原版超频；多方块完美超频 + 自定义并行。 */
-    public void computePower(long controllerVoltage) {
+    public void computePower(long controllerVoltage, int capTier) {
         if (!matchOk()) {
             euPerTick = 0;
             ocCount = 0;
@@ -151,6 +151,7 @@ public final class LineModule {
         int tier;
         if (isMultiblock) {
             int set = bus.moduleVoltage[row];
+            if (set > capTier) set = capTier; // 上限 = 能源仓等级 + 1
             tier = set > 0 ? set : GTUtility.getTier(controllerVoltage);
             parallel = Math.max(1, bus.moduleParallel[row]);
         } else {

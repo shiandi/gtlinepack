@@ -80,6 +80,8 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     public long maxVoltage, maxAmps, maxEU, currentDraw, currentAmps;
     /** 主机 GUI 电力汇总文本（服务端推送）。 */
     public String powerSummaryText = "";
+    /** 模块可设电压档上限 = 能源仓（含稀有）最高档 + 1。 */
+    public int voltageCapTier = 14;
 
     private static final String STRUCTURE_PIECE_MAIN = "main";
     private static final int CASING_META = 0;
@@ -204,7 +206,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         }
         updatePowerInfo();
         for (LineModule mod : mModules) {
-            if (!mod.running) mod.computePower(maxVoltage);
+            if (!mod.running) mod.computePower(maxVoltage, voltageCapTier);
         }
 
         boolean anyRunning = false;
@@ -232,9 +234,16 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         maxVoltage = getMaxInputVoltage();
         maxAmps = getMaxInputAmps();
         maxEU = getMaxInputEu();
+        long exoticV = 0;
+        try {
+            exoticV = ExoticEnergyInputHelper.getMaxInputVoltageMulti(mExoticEnergyHatches);
+        } catch (Throwable ignored) {}
+        int energyTier = GTUtility.getTier(Math.max(maxVoltage, exoticV));
+        voltageCapTier = Math.min(energyTier + 1, GTValues.VN.length - 1);
         for (MTEHatchLinePackBus bus : mModuleBuses) {
             bus.busPowerMax = 0;
             bus.busPowerCurrent = 0;
+            bus.clientVoltageCap = voltageCapTier;
         }
         long draw = 0;
         for (LineModule mod : mModules) {
