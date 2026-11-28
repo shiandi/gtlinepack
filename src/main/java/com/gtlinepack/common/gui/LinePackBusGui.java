@@ -253,9 +253,16 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     return true;
                 })
                 .child(
-                    new TextWidget<>("§7◀").width(SLOT_SIZE)
+                    new TextWidget<>("§f◀").width(SLOT_SIZE)
                         .height(SLOT_SIZE)
                         .textAlign(Alignment.Center)));
+        // 页码：亮色，看得清
+        board.child(
+            new TextWidget<>(IKey.dynamic(() -> "§f" + (machine.clientPage + 1) + " §8/ §f" + pages)).width(24)
+                .height(SLOT_SIZE)
+                .left(SLOT_SIZE + 4)
+                .top(pageRowY)
+                .textAlign(Alignment.Center));
         board.child(
             new ButtonWidget<>().size(SLOT_SIZE, SLOT_SIZE)
                 .left(SLOT_SIZE + 30)
@@ -265,7 +272,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     return true;
                 })
                 .child(
-                    new TextWidget<>("§7▶").width(SLOT_SIZE)
+                    new TextWidget<>("§f▶").width(SLOT_SIZE)
                         .height(SLOT_SIZE)
                         .textAlign(Alignment.Center)));
 
