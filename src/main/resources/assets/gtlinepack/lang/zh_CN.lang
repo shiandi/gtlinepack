@@ -7,3 +7,10 @@ gt.blockmachines.gtlinepack.module_bus_t2.name=模块仓 T2
 gt.blockmachines.gtlinepack.module_bus_t3.name=模块仓 T3
 # 模块仓描述（覆盖继承自输入总线的文案）
 gt.blockmachines.gtlinepack.module_bus.desc=产线装箱机专用模块仓。\n每行放入一台 GT 机器 + 一个 AE2 编码样板，\n样板决定该行的精确配方（按原配方数量）。\n电路/不消耗工具按行虚拟处理。\n不是普通输入总线。
+# 明确 tooltip（覆盖运行时快照路径）
+gt.blockmachines.gtlinepack.controller_t1.tooltip=产线装箱主机 T1（LV）。\n把整条产线打包进一个多方块结构。\n仅支持 T1 模块仓。
+gt.blockmachines.gtlinepack.controller_t2.tooltip=产线装箱主机 T2（HV）。\n把整条产线打包进一个多方块结构。\n支持 T1-T2 模块仓。
+gt.blockmachines.gtlinepack.controller_t3.tooltip=产线装箱主机 T3（IV）。\n把整条产线打包进一个多方块结构。\n支持 T1-T3 模块仓。
+gt.blockmachines.gtlinepack.module_bus_t1.tooltip=模块仓 T1 - 8 行模块。\n每行放一台 GT 机器 + 一个 AE2 编码样板，\n样板决定精确配方（按原数量）。\n电路/不消耗工具按行虚拟处理。\n不是普通输入总线。
+gt.blockmachines.gtlinepack.module_bus_t2.tooltip=模块仓 T2 - 16 行模块。\n每行放一台 GT 机器 + 一个 AE2 编码样板，\n样板决定精确配方（按原数量）。\n电路/不消耗工具按行虚拟处理。\n不是普通输入总线。
+gt.blockmachines.gtlinepack.module_bus_t3.tooltip=模块仓 T3 - 32 行模块。\n每行放一台 GT 机器 + 一个 AE2 编码样板，\n样板决定精确配方（按原数量）。\n电路/不消耗工具按行虚拟处理。\n不是普通输入总线。

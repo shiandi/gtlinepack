@@ -7,3 +7,10 @@ gt.blockmachines.gtlinepack.module_bus_t2.name=Line Module Bus T2
 gt.blockmachines.gtlinepack.module_bus_t3.name=Line Module Bus T3
 # Module bus description (overrides the inherited input-bus text)
 gt.blockmachines.gtlinepack.module_bus.desc=Line module bus for the Line Packager controller.\nEach row installs one GT machine plus one AE2 encoded pattern;\nthe pattern defines the exact recipe (original quantities only).\nCircuits and non-consumed tools are handled per row.\nNot a regular input bus.
+# Explicit item tooltips (bypass runtime description snapshot)
+gt.blockmachines.gtlinepack.controller_t1.tooltip=Line Packager Controller T1 (LV).\nPack a whole production line into one multiblock.\nAccepts Module Buses T1 only.
+gt.blockmachines.gtlinepack.controller_t2.tooltip=Line Packager Controller T2 (HV).\nPack a whole production line into one multiblock.\nAccepts Module Buses T1-T2.
+gt.blockmachines.gtlinepack.controller_t3.tooltip=Line Packager Controller T3 (IV).\nPack a whole production line into one multiblock.\nAccepts Module Buses T1-T3.
+gt.blockmachines.gtlinepack.module_bus_t1.tooltip=Line Module Bus T1 - 8 machine rows.\nEach row: one GT machine + one AE2 encoded pattern.\nCircuits and non-consumed tools handled per row.\nNot a regular input bus.
+gt.blockmachines.gtlinepack.module_bus_t2.tooltip=Line Module Bus T2 - 16 machine rows.\nEach row: one GT machine + one AE2 encoded pattern.\nCircuits and non-consumed tools handled per row.\nNot a regular input bus.
+gt.blockmachines.gtlinepack.module_bus_t3.tooltip=Line Module Bus T3 - 32 machine rows.\nEach row: one GT machine + one AE2 encoded pattern.\nCircuits and non-consumed tools handled per row.\nNot a regular input bus.
