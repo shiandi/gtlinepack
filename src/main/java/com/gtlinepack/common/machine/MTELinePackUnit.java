@@ -224,6 +224,55 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         }
     }
 
+    /** 调试：打印控制器流体侧状态（供 /gtlinepack dump 调用）。 */
+    public void debugDumpFluid(net.minecraft.entity.player.EntityPlayerMP player) {
+        player.addChatMessage(
+            new net.minecraft.util.ChatComponentText(
+                "§e[GTLP 流体] 输入仓=" + mInputHatches
+                    .size() + " 双输入仓=" + mDualInputHatches.size() + " 模块=" + mModules.size()));
+        try {
+            java.util.ArrayList<net.minecraftforge.fluids.FluidStack> fluids = getStoredFluids();
+            StringBuilder sb = new StringBuilder("§7仓内流体:");
+            int n = 0;
+            for (net.minecraftforge.fluids.FluidStack f : fluids) {
+                if (f == null || f.amount <= 0) continue;
+                sb.append(" §f")
+                    .append(f.getLocalizedName())
+                    .append("=")
+                    .append(f.amount)
+                    .append("mB");
+                if (++n >= 6) break;
+            }
+            if (n == 0) sb.append(" §8无");
+            player.addChatMessage(new net.minecraft.util.ChatComponentText(sb.toString()));
+        } catch (Throwable t) {
+            player.addChatMessage(new net.minecraft.util.ChatComponentText("§cgetStoredFluids 异常: " + t));
+        }
+        int row = 0;
+        for (LineModule mod : mModules) {
+            row++;
+            if (!mod.matchOk() || mod.match.recipe.mFluidInputs == null || mod.match.recipe.mFluidInputs.length == 0) {
+                continue;
+            }
+            StringBuilder sb = new StringBuilder("§7行" + row + " 需流体:");
+            for (net.minecraftforge.fluids.FluidStack in : mod.match.recipe.mFluidInputs) {
+                if (in == null || in.amount <= 0) continue;
+                boolean ok;
+                try {
+                    ok = consumeInputFluid(in, true);
+                } catch (Throwable t) {
+                    ok = false;
+                }
+                sb.append(" §f")
+                    .append(in.getLocalizedName())
+                    .append("=")
+                    .append(in.amount)
+                    .append(ok ? "§a可取" : "§c取不到");
+            }
+            player.addChatMessage(new net.minecraft.util.ChatComponentText(sb.toString()));
+        }
+    }
+
     /** 扣电：常规能源仓（够才扣，避免部分扣除浪费）→ 稀有能量仓（GT 合并扣）。 */
     private boolean drainLinePower(long eu) {
         if (eu <= 0) return true;
@@ -259,9 +308,13 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         return false;
     }
 
-    /** 流体消耗：GT 常规路径（输入仓）→ 双输入仓（支持流体的）兜底。 */
+    /** 流体消耗：GT 常规路径（输入仓，跨仓累计）→ 双输入仓累计兜底（跨槽拆取）。 */
     private boolean consumeInputFluid(FluidStack need, boolean simulate) {
+        if (need == null || need.amount <= 0) return true;
         if (depleteInput(need, simulate)) return true;
+        int remaining = need.amount;
+        ArrayList<FluidStack> refs = new ArrayList<>();
+        ArrayList<Integer> takes = new ArrayList<>();
         for (IDualInputHatch hatch : mDualInputHatches) {
             if (hatch == null || !hatch.supportsFluids()) continue;
             java.util.Iterator<? extends IDualInputInventory> it = hatch.inventories();
@@ -270,13 +323,24 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                     .getFluidInputs();
                 if (fluids == null) continue;
                 for (FluidStack stored : fluids) {
-                    if (stored == null || !stored.isFluidEqual(need) || stored.amount < need.amount) continue;
-                    if (!simulate) stored.amount -= need.amount;
-                    return true;
+                    if (stored == null || stored.amount <= 0 || !stored.isFluidEqual(need)) continue;
+                    int take = Math.min(remaining, stored.amount);
+                    refs.add(stored); // 活引用，执行阶段直接扣
+                    takes.add(take);
+                    remaining -= take;
+                    if (remaining <= 0) break;
                 }
+                if (remaining <= 0) break;
+            }
+            if (remaining <= 0) break;
+        }
+        if (remaining > 0) return false;
+        if (!simulate) {
+            for (int i = 0; i < refs.size(); i++) {
+                refs.get(i).amount -= takes.get(i);
             }
         }
-        return false;
+        return true;
     }
 
     private void syncModules(World world) {

@@ -79,6 +79,20 @@ public class CommandGTLinePack extends CommandBase {
             player.addChatMessage(new ChatComponentText("§c附近 8 格内没有模块仓"));
             return;
         }
+        // 附近若有控制器，附带流体侧诊断
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dy = -r; dy <= r; dy++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    net.minecraft.tileentity.TileEntity te = player.worldObj.getTileEntity(px + dx, py + dy, pz + dz);
+                    if (
+                        te instanceof gregtech.api.interfaces.tileentity.IGregTechTileEntity gt
+                            && gt.getMetaTileEntity() instanceof MTELinePackUnit unit
+                    ) {
+                        unit.debugDumpFluid(player);
+                    }
+                }
+            }
+        }
         player.addChatMessage(
             new ChatComponentText("§e[GTLP dump] 服务端仓内容 @ dist=" + bestDist + " invLen=" + best.getSizeInventory()));
         for (int row = 0; row < MTEHatchLinePackBus.MODULE_SLOTS; row++) {
