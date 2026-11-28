@@ -15,6 +15,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fluids.FluidTankInfo;
 
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
@@ -320,8 +321,17 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     /** 物品消耗：GT 常规路径（输入总线/输入仓）→ 双输入仓（可编程大仓）兜底。 */
     private boolean consumeInputItem(ItemStack need, boolean simulate) {
-        if (depleteInput(need, simulate)) return true;
-        int amount = Math.max(1, need.stackSize);
+        if (need == null || need.stackSize <= 0) return true;
+        int amount = need.stackSize;
+        // 精确统计：跨输入总线所有槽 + 双输入仓（GT depleteInput 要求单槽一次够量，分散堆叠会少算）
+        int available = 0;
+        for (MTEHatchInputBus bus : mInputBusses) {
+            if (bus == null || !bus.isValid()) continue;
+            for (int i = 0; i < bus.getSizeInventory(); i++) {
+                ItemStack slot = bus.getStackInSlot(i);
+                if (slot != null && GTUtility.areStacksEqual(need, slot)) available += slot.stackSize;
+            }
+        }
         for (IDualInputHatch hatch : mDualInputHatches) {
             if (hatch == null) continue;
             java.util.Iterator<? extends IDualInputInventory> it = hatch.inventories();
@@ -330,49 +340,111 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                     .getItemInputs();
                 if (slots == null) continue;
                 for (ItemStack slot : slots) {
-                    if (slot != null && GTUtility.areStacksEqual(need, slot, true) && slot.stackSize >= amount) {
-                        if (!simulate) slot.stackSize -= amount;
-                        return true;
-                    }
+                    if (slot != null && GTUtility.areStacksEqual(need, slot)) available += slot.stackSize;
                 }
             }
         }
-        return false;
+        if (available >= amount) {
+            if (simulate) return true;
+            int remaining = amount;
+            for (MTEHatchInputBus bus : mInputBusses) {
+                if (remaining <= 0) break;
+                if (bus == null || !bus.isValid()) continue;
+                for (int i = 0; i < bus.getSizeInventory() && remaining > 0; i++) {
+                    ItemStack slot = bus.getStackInSlot(i);
+                    if (slot == null || !GTUtility.areStacksEqual(need, slot)) continue;
+                    int take = Math.min(remaining, slot.stackSize);
+                    slot.stackSize -= take;
+                    remaining -= take;
+                    bus.setInventorySlotContents(i, slot.stackSize <= 0 ? null : slot);
+                }
+            }
+            for (IDualInputHatch hatch : mDualInputHatches) {
+                if (remaining <= 0) break;
+                if (hatch == null) continue;
+                java.util.Iterator<? extends IDualInputInventory> it = hatch.inventories();
+                while (it.hasNext() && remaining > 0) {
+                    ItemStack[] slots = it.next()
+                        .getItemInputs();
+                    if (slots == null) continue;
+                    for (ItemStack slot : slots) {
+                        if (slot == null || !GTUtility.areStacksEqual(need, slot)) continue;
+                        int take = Math.min(remaining, slot.stackSize);
+                        slot.stackSize -= take;
+                        remaining -= take;
+                        if (remaining <= 0) break;
+                    }
+                }
+            }
+            return remaining <= 0;
+        }
+        // 物理槽不足：回退 GT（ME 总线 / 流体单元）
+        return depleteInput(need, simulate);
     }
 
     /** 流体消耗：GT 常规路径（输入仓，跨仓累计）→ 双输入仓累计兜底（跨槽拆取）。 */
     private boolean consumeInputFluid(FluidStack need, boolean simulate) {
         if (need == null || need.amount <= 0) return true;
-        if (depleteInput(need, simulate)) return true;
-        int remaining = need.amount;
-        ArrayList<FluidStack> refs = new ArrayList<>();
-        ArrayList<Integer> takes = new ArrayList<>();
+        // 精确统计可用量：跨所有输入仓的每个罐（四重仓一次 drain 只取一罐，GT simulate 会少算）
+        int available = 0;
+        for (MTEHatchInput hatch : mInputHatches) {
+            if (hatch == null || !hatch.isValid()) continue;
+            FluidTankInfo[] infos = hatch.getTankInfo(ForgeDirection.UNKNOWN);
+            if (infos == null) continue;
+            for (FluidTankInfo info : infos) {
+                if (info != null && info.fluid != null && info.fluid.getFluid() == need.getFluid()) {
+                    available += info.fluid.amount;
+                }
+            }
+        }
         for (IDualInputHatch hatch : mDualInputHatches) {
             if (hatch == null || !hatch.supportsFluids()) continue;
             java.util.Iterator<? extends IDualInputInventory> it = hatch.inventories();
             while (it.hasNext()) {
-                FluidStack[] fluids = it.next()
+                FluidStack[] fs = it.next()
                     .getFluidInputs();
-                if (fluids == null) continue;
-                for (FluidStack stored : fluids) {
-                    if (stored == null || stored.amount <= 0 || !stored.isFluidEqual(need)) continue;
-                    int take = Math.min(remaining, stored.amount);
-                    refs.add(stored); // 活引用，执行阶段直接扣
-                    takes.add(take);
-                    remaining -= take;
-                    if (remaining <= 0) break;
+                if (fs == null) continue;
+                for (FluidStack f : fs) {
+                    if (f != null && f.getFluid() == need.getFluid()) available += f.amount;
                 }
+            }
+        }
+        if (available >= need.amount) {
+            if (simulate) return true;
+            int remaining = need.amount;
+            // 重复 drain 以跨四重仓的多个罐
+            for (MTEHatchInput hatch : mInputHatches) {
                 if (remaining <= 0) break;
+                if (hatch == null || !hatch.isValid()) continue;
+                int guard = 32;
+                while (remaining > 0 && guard-- > 0) {
+                    FluidStack drained = hatch
+                        .drain(ForgeDirection.UNKNOWN, new FluidStack(need.getFluid(), remaining), true);
+                    if (drained == null || drained.amount <= 0 || drained.getFluid() != need.getFluid()) break;
+                    remaining -= drained.amount;
+                }
             }
-            if (remaining <= 0) break;
-        }
-        if (remaining > 0) return false;
-        if (!simulate) {
-            for (int i = 0; i < refs.size(); i++) {
-                refs.get(i).amount -= takes.get(i);
+            for (IDualInputHatch hatch : mDualInputHatches) {
+                if (remaining <= 0) break;
+                if (hatch == null || !hatch.supportsFluids()) continue;
+                java.util.Iterator<? extends IDualInputInventory> it = hatch.inventories();
+                while (it.hasNext() && remaining > 0) {
+                    FluidStack[] fs = it.next()
+                        .getFluidInputs();
+                    if (fs == null) continue;
+                    for (FluidStack f : fs) {
+                        if (f == null || f.amount <= 0 || f.getFluid() != need.getFluid()) continue;
+                        int take = Math.min(remaining, f.amount);
+                        f.amount -= take;
+                        remaining -= take;
+                        if (remaining <= 0) break;
+                    }
+                }
             }
+            return remaining <= 0;
         }
-        return true;
+        // 物理罐不足：回退 GT（覆盖 ME 流体仓 / 流体单元），simulate 与 execute 一致
+        return depleteInput(need, simulate);
     }
 
     private void syncModules(World world) {
@@ -681,20 +753,35 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     /** 流体入罐：IFluidHandler.fill 先整体模拟再执行，支持跨仓拆填。 */
     private boolean fillFluidInto(List<? extends MTEHatch> hatches, FluidStack fluid) {
+        // 用 tankInfo 精确算空余（跨四重仓所有罐；fill 一次只灌一罐，不能靠单次 simulate）
         int remaining = fluid.amount;
         for (MTEHatch hatch : hatches) {
             if (hatch == null || !hatch.isValid()) continue;
-            int accepted = hatch.fill(ForgeDirection.UNKNOWN, new FluidStack(fluid.getFluid(), remaining), false);
-            remaining -= accepted;
+            FluidTankInfo[] infos = hatch.getTankInfo(ForgeDirection.UNKNOWN);
+            if (infos == null) continue;
+            for (FluidTankInfo info : infos) {
+                if (info == null || info.capacity <= 0) continue;
+                boolean empty = info.fluid == null || info.fluid.amount <= 0;
+                boolean same = info.fluid != null && info.fluid.getFluid() == fluid.getFluid();
+                if (!empty && !same) continue;
+                int free = info.capacity - (empty ? 0 : info.fluid.amount);
+                remaining -= Math.min(free, remaining);
+                if (remaining <= 0) break;
+            }
             if (remaining <= 0) break;
         }
         if (remaining > 0) return false;
+        // 执行：每仓重复 fill 以灌满多个罐
         remaining = fluid.amount;
         for (MTEHatch hatch : hatches) {
             if (remaining <= 0) break;
             if (hatch == null || !hatch.isValid()) continue;
-            int accepted = hatch.fill(ForgeDirection.UNKNOWN, new FluidStack(fluid.getFluid(), remaining), true);
-            remaining -= accepted;
+            int guard = 32;
+            while (remaining > 0 && guard-- > 0) {
+                int accepted = hatch.fill(ForgeDirection.UNKNOWN, new FluidStack(fluid.getFluid(), remaining), true);
+                if (accepted <= 0) break;
+                remaining -= accepted;
+            }
         }
         return remaining <= 0;
     }
