@@ -32,7 +32,9 @@ import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEEnhancedMultiBlockBase;
 import gregtech.api.metatileentity.implementations.MTEHatch;
 import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
+import gregtech.api.metatileentity.implementations.MTEHatchInput;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
+import gregtech.api.metatileentity.implementations.MTEHatchOutput;
 import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.check.CheckRecipeResult;
@@ -89,7 +91,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                     LinePackHatchElement.Energy,
                     LinePackHatchElement.ModuleBus,
                     LinePackHatchElement.InputBus,
-                    LinePackHatchElement.OutputBus)
+                    LinePackHatchElement.OutputBus,
+                    LinePackHatchElement.InputHatch,
+                    LinePackHatchElement.OutputHatch)
                 .casingIndex(HINT_CASING)
                 .hint(HINT_CASING)
                 .buildAndChain(ofBlock(GregTechAPI.sBlockCasings2, CASING_META)))
@@ -430,6 +434,8 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             }
             if (fillFluidInto(mOutputHatches, fluid)) {
                 mod.holdFluids.remove(i);
+            } else if (mOutputHatches.isEmpty()) {
+                mod.holdFluids.remove(i); // 没有任何流体出口仓：丢弃，防止卡死链条
             }
         }
     }
@@ -530,6 +536,8 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             .addCasingInfoMin("Solid Steel Machine Casing", 90, false)
             .addEnergyHatch("Any casing", 1)
             .addInputBus("Any casing", 1)
+            .addInputHatch("Any casing", 1)
+            .addOutputHatch("Any casing", 1)
             .addOutputBus("Any casing", 1)
             .addMiscHatch("1+", "Module Bus", "Any casing", 1)
             .toolTipFinisher();
@@ -559,6 +567,10 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         }, m -> m.mInputBusses.size()),
         OutputBus(MTEHatchOutputBus.class, (m, te, casing) -> m.addOutputBusToMachineList(te, casing),
             m -> m.mOutputBusses.size()),
+        InputHatch(MTEHatchInput.class, (m, te, casing) -> m.addInputToMachineList(te, casing),
+            m -> m.mInputHatches.size()),
+        OutputHatch(MTEHatchOutput.class, (m, te, casing) -> m.addOutputToMachineList(te, casing),
+            m -> m.mOutputHatches.size()),
         ModuleBus(MTEHatchLinePackBus.class, (m, te, casing) -> m.addModuleBusToMachineList(te, casing),
             m -> m.mModuleBuses.size());
 
