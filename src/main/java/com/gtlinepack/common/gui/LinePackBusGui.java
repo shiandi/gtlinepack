@@ -18,6 +18,7 @@ import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.ItemDisplayWidget;
 import com.cleanroommc.modularui.widgets.PagedWidget;
 import com.cleanroommc.modularui.widgets.TextWidget;
+import com.cleanroommc.modularui.widgets.layout.Flow;
 import com.cleanroommc.modularui.widgets.slot.ItemSlot;
 import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import com.gtlinepack.common.machine.MachineRecognition;
@@ -244,10 +245,14 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 .top(0));
 
         int pageRowY = pageHeight + 2;
-        board.child(
+        // 翻页控件用横向 Flow，保证 ◀ 页码 ▶ 始终同一行
+        Flow pageRow = Flow.row()
+            .coverChildrenHeight()
+            .width(72)
+            .left(0)
+            .top(pageRowY);
+        pageRow.child(
             new ButtonWidget<>().size(SLOT_SIZE, SLOT_SIZE)
-                .left(0)
-                .top(pageRowY)
                 .onMouseTapped(b -> {
                     controller.previousPage();
                     return true;
@@ -256,17 +261,12 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     new TextWidget<>("§f◀").width(SLOT_SIZE)
                         .height(SLOT_SIZE)
                         .textAlign(Alignment.Center)));
-        // 页码：亮色，看得清
-        board.child(
-            new TextWidget<>(IKey.dynamic(() -> "§f" + (machine.clientPage + 1) + " §8/ §f" + pages)).width(24)
+        pageRow.child(
+            new TextWidget<>(IKey.dynamic(() -> "§f" + (machine.clientPage + 1) + "§8/§f" + pages)).width(24)
                 .height(SLOT_SIZE)
-                .left(SLOT_SIZE + 4)
-                .top(pageRowY)
                 .textAlign(Alignment.Center));
-        board.child(
+        pageRow.child(
             new ButtonWidget<>().size(SLOT_SIZE, SLOT_SIZE)
-                .left(SLOT_SIZE + 30)
-                .top(pageRowY)
                 .onMouseTapped(b -> {
                     controller.nextPage();
                     return true;
@@ -275,12 +275,13 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     new TextWidget<>("§f▶").width(SLOT_SIZE)
                         .height(SLOT_SIZE)
                         .textAlign(Alignment.Center)));
+        board.child(pageRow);
 
         board.child(
             new TextWidget<>(IKey.dynamic(() -> pushedSummary[0] == null ? "" : pushedSummary[0]))
-                .width(BOARD_WIDTH - 120)
+                .width(BOARD_WIDTH - 80)
                 .height(SLOT_SIZE)
-                .left(120)
+                .left(80)
                 .top(pageRowY)
                 .textAlign(Alignment.CenterLeft));
 
@@ -853,6 +854,6 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
 
     @Override
     protected int getBasePanelHeight() {
-        return SHOWN_PER_PAGE * (BLOCK_HEIGHT + BLOCK_GAP) + SLOT_SIZE + 90;
+        return SHOWN_PER_PAGE * (BLOCK_HEIGHT + BLOCK_GAP) + SLOT_SIZE + 100;
     }
 }

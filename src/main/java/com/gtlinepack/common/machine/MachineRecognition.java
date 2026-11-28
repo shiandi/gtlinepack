@@ -142,6 +142,18 @@ public final class MachineRecognition {
         return null;
     }
 
+    /** 类名/包名/继承链任一命中 Steam 即视为蒸汽机器（含 GT++ 蒸汽多方块基类）。 */
+    private static boolean isSteamMachine(IMetaTileEntity mte) {
+        Class<?> c = mte.getClass();
+        while (c != null && c != Object.class) {
+            String n = c.getName();
+            String sn = c.getSimpleName();
+            if (n.contains(".steam.") || sn.startsWith("MTESteam") || sn.startsWith("Steam")) return true;
+            c = c.getSuperclass();
+        }
+        return false;
+    }
+
     public static Result validate(ItemStack stack) {
         IMetaTileEntity mte = resolve(stack);
         if (mte == null) {
@@ -160,6 +172,11 @@ public final class MachineRecognition {
         String className = mte.getClass()
             .getName();
         String displayName = stack.getDisplayName();
+
+        // 蒸汽机器不符合本 mod 定位（只收电力机器）
+        if (isSteamMachine(mte)) {
+            return new Result(Status.NOT_PROCESSING, displayName, -1, className, "蒸汽机器不支持（仅电力机器）");
+        }
 
         // 多方块控制器：优先用 getRecipeMap()（大型化学反应釜等有），没有才退回 local name
         if (mte instanceof MTEMultiBlockBase multi) {

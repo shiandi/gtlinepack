@@ -44,6 +44,8 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     public final int circuitSlotIndex;
     /** 库存总槽数（T1=32 冻结兼容旧存档）。 */
     public final int totalSlots;
+    /** 仓档位：T1=8 模块 / T2=16 / T3=32。主机向下兼容。 */
+    public final int busTier;
 
     /** 按档位取 (moduleCount, patternBase, auxBase, total)。 */
     public static int[] tierCfg(int tier) {
@@ -104,6 +106,7 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
         auxBase = cfg[2];
         totalSlots = cfg[3];
         circuitSlotIndex = cfg[3] - 1;
+        busTier = tier;
         // 输入总线默认每 tick 会把物品堆叠并塞到最前面的槽位，导致机器无法按行分开摆放
         disableSort = true;
     }
@@ -116,6 +119,7 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
         auxBase = cfg[2];
         totalSlots = cfg[3];
         circuitSlotIndex = cfg[3] - 1;
+        busTier = cfg[0] == 8 ? 1 : cfg[0] == 16 ? 2 : 3;
         disableSort = true;
     }
 

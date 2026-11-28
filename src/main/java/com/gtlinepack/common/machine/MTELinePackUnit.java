@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Random;
 import java.util.function.ToLongFunction;
 
+import net.minecraft.block.Block;
 import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
@@ -20,6 +21,7 @@ import net.minecraftforge.fluids.FluidTankInfo;
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
+import com.gtnewhorizon.structurelib.structure.IStructureElement;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
 
@@ -36,6 +38,7 @@ import gregtech.api.metatileentity.implementations.MTEHatch;
 import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
 import gregtech.api.metatileentity.implementations.MTEHatchInput;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
+import gregtech.api.metatileentity.implementations.MTEHatchMaintenance;
 import gregtech.api.metatileentity.implementations.MTEHatchOutput;
 import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
 import gregtech.api.recipe.RecipeMap;
@@ -62,6 +65,12 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
      * 固定 ID 会和其他 addon 撞车（实测 32700 被 simplification 占用），所以扫描空闲 ID。
      */
     public static int assignedId = -1;
+    /** 三档主机注册 ID（T1=LV / T2=HV / T3=IV）。 */
+    public static final int[] assignedIds = { -1, -1, -1 };
+    /** 本机档位。 */
+    public final int hostTier;
+    /** 外壳计数（结构检查时累计）。 */
+    public int mCasingCount;
     /** 分配范围：高位段，避开 GT 本体（<2048）与常见 addon 段。 */
     public static final int ID_RANGE_START = 32600;
     public static final int ID_RANGE_END = 32760;
@@ -92,42 +101,88 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         { "CCCCC", "C---C", "C---C", "C---C", "CCCCC" }, { "CC~CC", "C---C", "C---C", "C---C", "CCCCC" },
         { "CCCCC", "C---C", "C---C", "C---C", "CCCCC" }, { "CCCCC", "CCCCC", "CCCCC", "CCCCC", "CCCCC" } };
 
-    private static final IStructureDefinition<MTELinePackUnit> STRUCTURE_DEFINITION = StructureDefinition
-        .<MTELinePackUnit>builder()
-        .addShape(STRUCTURE_PIECE_MAIN, transpose(SHAPE))
-        .addElement(
-            'C',
-            buildHatchAdder(MTELinePackUnit.class)
-                .atLeast(
-                    LinePackHatchElement.Energy,
-                    LinePackHatchElement.ModuleBus,
-                    LinePackHatchElement.InputBus,
-                    LinePackHatchElement.OutputBus,
-                    LinePackHatchElement.InputHatch,
-                    LinePackHatchElement.OutputHatch,
-                    LinePackHatchElement.DualInput,
-                    LinePackHatchElement.ExoticEnergy)
-                .casingIndex(HINT_CASING)
-                .hint(HINT_CASING)
-                .buildAndChain(ofBlock(GregTechAPI.sBlockCasings2, CASING_META)))
-        .build();
+    private static final Block[] TIER_CASING_BLOCK = { GregTechAPI.sBlockCasings2, GregTechAPI.sBlockCasings4,
+        GregTechAPI.sBlockCasings4 };
+    private static final int[] TIER_CASING_META = { 0, 1, 0 };
+    private static final String[] TIER_CASING_NAME = { "Solid Steel Machine Casing",
+        "Clean Stainless Steel Machine Casing", "Robust Tungstensteel Machine Casing" };
+    private static final String[] TIER_VOLTAGE_NAME = { "LV", "HV", "IV" };
 
-    public MTELinePackUnit(int aID, String aName, String aNameRegional) {
-        super(aID, aName, aNameRegional);
+    @SuppressWarnings("unchecked")
+    private static final IStructureDefinition<MTELinePackUnit>[] DEFS = new IStructureDefinition[] { makeDefinition(0),
+        makeDefinition(1), makeDefinition(2) };
+
+    private static IStructureDefinition<MTELinePackUnit> makeDefinition(int idx) {
+        Block casing = TIER_CASING_BLOCK[idx];
+        int meta = TIER_CASING_META[idx];
+        return StructureDefinition.<MTELinePackUnit>builder()
+            .addShape(STRUCTURE_PIECE_MAIN, transpose(SHAPE))
+            .addElement(
+                'C',
+                buildHatchAdder(MTELinePackUnit.class)
+                    .atLeast(
+                        LinePackHatchElement.Energy,
+                        LinePackHatchElement.Maintenance,
+                        LinePackHatchElement.ModuleBus,
+                        LinePackHatchElement.InputBus,
+                        LinePackHatchElement.OutputBus,
+                        LinePackHatchElement.InputHatch,
+                        LinePackHatchElement.OutputHatch,
+                        LinePackHatchElement.DualInput,
+                        LinePackHatchElement.ExoticEnergy)
+                    .casingIndex(GTUtility.getCasingTextureIndex(casing, meta))
+                    .hint(HINT_CASING)
+                    .buildAndChain(casingCounted(casing, meta)))
+            .build();
     }
 
-    public MTELinePackUnit(String aName) {
+    /** 外壳匹配 + 计数（"外壳至少 1"校验用）。 */
+    private static IStructureElement<MTELinePackUnit> casingCounted(Block block, int meta) {
+        final IStructureElement<MTELinePackUnit> base = ofBlock(block, meta);
+        return new IStructureElement<MTELinePackUnit>() {
+
+            @Override
+            public boolean check(MTELinePackUnit t, World w, int x, int y, int z) {
+                boolean ok = base.check(t, w, x, y, z);
+                if (ok) t.mCasingCount++;
+                return ok;
+            }
+
+            @Override
+            public boolean spawnHint(MTELinePackUnit t, World w, int x, int y, int z, ItemStack trigger) {
+                return base.spawnHint(t, w, x, y, z, trigger);
+            }
+
+            @Override
+            public boolean placeBlock(MTELinePackUnit t, World w, int x, int y, int z, ItemStack trigger) {
+                return base.placeBlock(t, w, x, y, z, trigger);
+            }
+        };
+    }
+
+    public MTELinePackUnit(int aID, String aName, String aNameRegional, int tier) {
+        super(aID, aName, aNameRegional);
+        this.hostTier = tier;
+    }
+
+    public MTELinePackUnit(String aName, int tier) {
         super(aName);
+        this.hostTier = tier;
+    }
+
+    /** 档位 → GT 电压等级：T1=LV(1) T2=HV(3) T3=IV(5)。 */
+    public static int tierVoltage(int tier) {
+        return tier == 1 ? 1 : tier == 2 ? 3 : 5;
     }
 
     @Override
     public IMetaTileEntity newMetaEntity(IGregTechTileEntity aTileEntity) {
-        return new MTELinePackUnit(mName);
+        return new MTELinePackUnit(mName, hostTier);
     }
 
     @Override
     public IStructureDefinition<MTELinePackUnit> getStructureDefinition() {
-        return STRUCTURE_DEFINITION;
+        return DEFS[Math.max(0, Math.min(2, hostTier - 1))];
     }
 
     @Override
@@ -145,7 +200,16 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     public boolean checkMachine(IGregTechTileEntity aBaseMetaTileEntity, ItemStack aStack) {
         boolean piece = checkPiece(STRUCTURE_PIECE_MAIN, 2, 2, 0);
         boolean powered = !mEnergyHatches.isEmpty() || !mExoticEnergyHatches.isEmpty();
-        boolean ok = piece && powered && !mModuleBuses.isEmpty();
+        boolean maintained = !mMaintenanceHatches.isEmpty();
+        boolean casings = mCasingCount >= 1;
+        boolean busesOk = true;
+        for (MTEHatchLinePackBus bus : mModuleBuses) {
+            if (bus.busTier > hostTier) {
+                busesOk = false;
+                com.gtlinepack.GTLinePack.LOG.info("[GTLinePack] 模块仓 T{} 超出主机 T{} 支持范围", bus.busTier, hostTier);
+            }
+        }
+        boolean ok = piece && powered && maintained && casings && busesOk && !mModuleBuses.isEmpty();
         com.gtlinepack.GTLinePack.LOG.info(
             "[GTLinePack] checkMachine @ {}x{}y{}z: piece={} energy={} exotic={} moduleBus={} inputBus={} outputBus={} dual={} inputHatch={}",
             aBaseMetaTileEntity.getXCoord(),
@@ -166,6 +230,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     public void clearHatches() {
         super.clearHatches();
         mModuleBuses.clear();
+        mCasingCount = 0;
     }
 
     public boolean addModuleBusToMachineList(IGregTechTileEntity aTileEntity, int aBaseCasingIndex) {
@@ -1051,49 +1116,57 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     /** 物品插入仓组：先叠加后空槽（IMetaTileEntity 即 ISidedInventory）。 */
     private boolean insertIntoBusPools(List<? extends MTEHatch> hatches, ItemStack stack, boolean simulate) {
-        // ME 输出总线：无物理槽，走网络存储；先 simulate 确认能整存再执行（storePartial 会改副本 stackSize）
+        // ME 输出总线：网络存储，能整存才执行（storePartial 会改副本 stackSize）
         for (MTEHatch hatch : hatches) {
             if (hatch instanceof gregtech.common.tileentities.machines.outputme.MTEHatchOutputBusME me) {
                 if (!me.isValid()) continue;
                 ItemStack simCopy = stack.copy();
                 me.storePartial(simCopy, true);
                 if (simCopy.stackSize == 0) {
-                    if (!simulate) {
-                        me.storePartial(stack.copy(), false);
-                    }
+                    if (!simulate) me.storePartial(stack.copy(), false);
                     return true;
                 }
             }
         }
         int max = stack.getMaxStackSize();
+        int remaining = stack.stackSize;
+        // 1) 优先并入已有同类堆（含部分并入，防止一个原料占两格）
         for (MTEHatch hatch : hatches) {
             if (hatch == null || !hatch.isValid()) continue;
-            for (int i = 0; i < hatch.getSizeInventory(); i++) {
+            for (int i = 0; i < hatch.getSizeInventory() && remaining > 0; i++) {
                 ItemStack slot = hatch.getStackInSlot(i);
-                if (slot == null) continue;
+                if (slot == null || slot.stackSize >= max) continue;
                 if (
                     slot.getItem() == stack.getItem() && slot.getItemDamage() == stack.getItemDamage()
                         && ItemStack.areItemStackTagsEqual(slot, stack)
-                        && slot.stackSize + stack.stackSize <= max
                 ) {
+                    int take = Math.min(remaining, max - slot.stackSize);
                     if (!simulate) {
-                        slot.stackSize += stack.stackSize;
+                        slot.stackSize += take;
                         hatch.setInventorySlotContents(i, slot);
                     }
-                    return true;
+                    remaining -= take;
                 }
             }
         }
+        // 2) 剩余放空槽（可拆多格）
         for (MTEHatch hatch : hatches) {
+            if (remaining <= 0) break;
             if (hatch == null || !hatch.isValid()) continue;
-            for (int i = 0; i < hatch.getSizeInventory(); i++) {
-                if (hatch.getStackInSlot(i) == null) {
-                    if (!simulate) hatch.setInventorySlotContents(i, stack.copy());
-                    return true;
+            for (int i = 0; i < hatch.getSizeInventory() && remaining > 0; i++) {
+                if (hatch.getStackInSlot(i) != null) continue;
+                int put = Math.min(remaining, max);
+                if (!simulate) {
+                    ItemStack ns = stack.copy();
+                    ns.stackSize = put;
+                    hatch.setInventorySlotContents(i, ns);
                 }
+                remaining -= put;
             }
         }
-        return false;
+        // 执行时把入参（hold 栈）缩到剩余量：部分插入后剩余留在 hold，避免下 tick 重复插入
+        if (!simulate) stack.stackSize = remaining;
+        return remaining <= 0;
     }
 
     /** 流体入罐：IFluidHandler.fill 先整体模拟再执行，支持跨仓拆填。 */
@@ -1147,19 +1220,25 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     @Override
     protected MultiblockTooltipBuilder createTooltip() {
+        int idx = Math.max(0, Math.min(2, hostTier - 1));
         final MultiblockTooltipBuilder tt = new MultiblockTooltipBuilder();
         tt.addMachineType("Line Packager, GTLinePack")
-            .addInfo("把一条产线打包进一个多方块结构。")
-            .addInfo("当前为骨架版本：可以放置、成型、开界面。")
+            .addInfo("把整条产线打包进一个多方块结构。")
+            .addInfo(
+                "§e档位: " + TIER_VOLTAGE_NAME[idx]
+                    + "§r，支持模块仓: §eT1"
+                    + (idx >= 1 ? "-T2" : "")
+                    + (idx >= 2 ? "-T3" : ""))
             .beginStructureBlock(5, 5, 5, false)
             .addController("Front center")
-            .addCasingInfoMin("Solid Steel Machine Casing", 90, false)
+            .addCasingInfoMin(TIER_CASING_NAME[idx], 1, false)
             .addEnergyHatch("Any casing", 1)
-            .addInputBus("Any casing", 1)
-            .addInputHatch("Any casing", 1)
-            .addOutputHatch("Any casing", 1)
-            .addOutputBus("Any casing", 1)
+            .addMaintenanceHatch("Any casing", 1)
             .addMiscHatch("1+", "Module Bus", "Any casing", 1)
+            .addInputBus("Optional, Any casing", 1)
+            .addInputHatch("Optional, Any casing", 1)
+            .addOutputHatch("Optional, Any casing", 1)
+            .addOutputBus("Optional, Any casing", 1)
             .toolTipFinisher();
         return tt;
     }
@@ -1227,6 +1306,8 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                 return ExoticEnergyInputHelper.isExoticEnergyInput(mte);
             }
         },
+        Maintenance(MTEHatchMaintenance.class, (m, te, casing) -> m.addMaintenanceToMachineList(te, casing),
+            m -> m.mMaintenanceHatches.size()),
         ModuleBus(MTEHatchLinePackBus.class, (m, te, casing) -> m.addModuleBusToMachineList(te, casing),
             m -> m.mModuleBuses.size());
 

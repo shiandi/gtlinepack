@@ -28,7 +28,7 @@ public class CommandGTLinePack extends CommandBase {
 
     @Override
     public String getCommandUsage(ICommandSender sender) {
-        return "/gtlinepack give [controller|bus] | dump";
+        return "/gtlinepack give [controller|controller2|controller3|bus|bus2|bus3] | dump";
     }
 
     @Override
@@ -47,7 +47,15 @@ public class CommandGTLinePack extends CommandBase {
             return getListOfStringsMatchingLastWord(args, "give", "dump");
         }
         if (args.length == 2 && "give".equals(args[0])) {
-            return getListOfStringsMatchingLastWord(args, "controller", "bus");
+            return getListOfStringsMatchingLastWord(
+                args,
+                "controller",
+                "controller2",
+                "controller3",
+                "bus",
+                "bus2",
+                "bus3",
+                "dump");
         }
         return null;
     }
@@ -152,12 +160,12 @@ public class CommandGTLinePack extends CommandBase {
             EntityPlayerMP player = getCommandSenderAsPlayer(sender);
             String sub = args.length >= 2 ? args[1] : "controller";
             int busTier = 0;
+            int hostTier = 1;
             if (sub.equals("bus")) busTier = 1;
-            else if (sub.startsWith("bus") && sub.length() == 4 && Character.isDigit(sub.charAt(3)))
-                busTier = Character.getNumericValue(sub.charAt(3));
+            else if (sub.matches("bus[123]")) busTier = sub.charAt(3) - '0';
+            else if (sub.matches("controller[123]")) hostTier = sub.charAt(10) - '0';
             boolean bus = busTier >= 1 && busTier <= 3;
-            if ("bus".equals(sub)) busTier = 1;
-            int id = bus ? MTEHatchLinePackBus.assignedIds[busTier - 1] : MTELinePackUnit.assignedId;
+            int id = bus ? MTEHatchLinePackBus.assignedIds[busTier - 1] : MTELinePackUnit.assignedIds[hostTier - 1];
             if (id < 0) {
                 player.addChatMessage(new ChatComponentText("GTLinePack: 该机器未注册（ID 分配失败）"));
                 return;
@@ -166,7 +174,8 @@ public class CommandGTLinePack extends CommandBase {
             if (!player.inventory.addItemStackToInventory(stack)) {
                 player.entityDropItem(stack, 0.5F);
             }
-            player.addChatMessage(new ChatComponentText("GTLinePack: 已发放 " + (bus ? ("模块仓 T" + busTier) : "产线装箱机控制器")));
+            player.addChatMessage(
+                new ChatComponentText("GTLinePack: 已发放 " + (bus ? ("模块仓 T" + busTier) : ("产线装箱机 T" + hostTier))));
             return;
         }
         throw new WrongUsageException(getCommandUsage(sender));
