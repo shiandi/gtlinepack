@@ -298,8 +298,17 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                     + mDualInputHatches.size()
                     + " 出液仓="
                     + mOutputHatches.size()
-                    + " 出总线="
+                    + "(ME"
+                    + mOutputHatches.stream()
+                        .filter(h -> h instanceof gregtech.common.tileentities.machines.outputme.MTEHatchOutputME)
+                        .count()
+                    + ") 出总线="
                     + mOutputBusses.size()
+                    + "(ME"
+                    + mOutputBusses.stream()
+                        .filter(h -> h instanceof gregtech.common.tileentities.machines.outputme.MTEHatchOutputBusME)
+                        .count()
+                    + ")"
                     + " 模块="
                     + mModules.size()));
         try {
