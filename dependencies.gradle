@@ -40,4 +40,12 @@ dependencies {
     compileOnly("com.github.GTNewHorizons:StructureLib:1.5.0:dev")
     // AE2：用它的编码样板（encoded pattern）作为"精确配方"载体
     compileOnly("com.github.GTNewHorizons:Applied-Energistics-2-Unofficial:rv3-beta-1078-GTNH:dev")
+
+    /*
+     * CI 冒烟测试（共享 workflow setupCIWorkspace 的 runServer 是生产式启动）：
+     * 这些依赖不会写进发布 pom（NonPublishable），真实整合包由 GT5U/AE2 本体提供。
+     */
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:GT5-Unofficial:5.09.54.275:dev")
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:StructureLib:1.5.0:dev")
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:Applied-Energistics-2-Unofficial:rv3-beta-1078-GTNH:dev")
 }

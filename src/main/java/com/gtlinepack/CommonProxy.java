@@ -31,6 +31,11 @@ public class CommonProxy {
      * 所以这里临时把标志置回 false 再构造，构造完恢复。
      */
     public void postInit(FMLPostInitializationEvent event) {
+        // 防御：GregTech 未加载时优雅跳过（不崩服），CI 或误装场景可诊断
+        if (!cpw.mods.fml.common.Loader.isModLoaded("gregtech")) {
+            GTLinePack.LOG.warn("GTLinePack: 未找到 gregtech，跳过机器注册（本 mod 依赖 GT5U）");
+            return;
+        }
         boolean savedPostloadStarted = gregtech.api.GregTechAPI.sPostloadStarted;
         gregtech.api.GregTechAPI.sPostloadStarted = false;
         try {
