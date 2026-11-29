@@ -46,7 +46,9 @@ public final class LineModule {
         /** 过载：启动会超过主机最大输入电流（防跳电）。 */
         OVERLOAD,
         /** 产物没有去处（无输出总线/仓且无缓存仓）。 */
-        NO_OUTPUT
+        NO_OUTPUT,
+        /** 自动模式多池命中，需手动选池。 */
+        POOL_CONFLICT
     }
 
     public final MTEHatchLinePackBus bus;
@@ -157,7 +159,8 @@ public final class LineModule {
             stop();
             return true;
         }
-        state = match != null && match.status == RecipeMatch.Status.OK ? State.IDLE : State.MISMATCH;
+        state = match != null && match.status == RecipeMatch.Status.OK ? State.IDLE
+            : match != null && match.status == RecipeMatch.Status.POOL_CONFLICT ? State.POOL_CONFLICT : State.MISMATCH;
         if (state != State.IDLE) stop();
         return true;
     }
