@@ -186,7 +186,39 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
         tt.addLine(cur == null || cur.isEmpty() ? "§f当前: §b自动（样板提示/静态池/全局反查）" : "§f当前: §b" + cur);
         java.util.List<String> c = candidates(line);
         if (c.isEmpty()) tt.addLine("§8候选: 无（静态池可用）");
-        else for (String s : c) tt.addLine((s.equals(cur) ? "§a▶ " : "§7• ") + s);
+        else for (String s : c) tt.addLine((s.equals(cur) ? "§a▶ " : "§7• ") + s + poolProbe(line, s));
+    }
+
+    /** 单池试匹配：显示该池下当前样板的 EUt/时长（让池间差异可见）。 */
+    private String poolProbe(int line, String pool) {
+        try {
+            PatternInfo info = patInfo(line);
+            if (info == null) return "";
+            ItemStack m = machine.getStackInSlot(machine.machineOf(line));
+            gregtech.api.interfaces.metatileentity.IMetaTileEntity mte = m == null ? null
+                : com.gtlinepack.common.machine.MachineRecognition.resolve(m);
+            com.gtlinepack.common.machine.SpecialMachine sm = com.gtlinepack.common.machine.SpecialMachine.of(mte);
+            int tv = sm.readTierValue(machine.getStackInSlot(machine.tierSlot(line)));
+            java.util.List<ItemStack> aux = new java.util.ArrayList<>(1);
+            ItemStack a = machine.getStackInSlot(machine.auxSlot(line));
+            if (a != null) aux.add(a);
+            com.gtlinepack.common.machine.RecipeMatch rm = com.gtlinepack.common.machine.RecipeMatch
+                .match(info, mte, safeWorld(), machine.moduleCircuit[line], aux, sm, tv, pool);
+            if (rm == null || rm.status != com.gtlinepack.common.machine.RecipeMatch.Status.OK) return " §c(无匹配)";
+            return " §b" + rm.recipe.mEUt + "EU/t " + rm.recipe.mDuration + "t";
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private net.minecraft.world.World safeWorld() {
+        try {
+            return machine.getBaseMetaTileEntity() == null ? null
+                : machine.getBaseMetaTileEntity()
+                    .getWorld();
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private void markDirty() {

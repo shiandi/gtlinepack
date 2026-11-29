@@ -505,6 +505,10 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                 .append(
                     mod.match == null ? "检查机器/样板"
                         : com.gtlinepack.common.machine.RecipeMatch.statusReason(mod.match.status));
+            if (mod.bus.modulePool[mod.row] != null) {
+                sb.append(" §e(手动池 " + mod.bus.modulePool[mod.row] + "，该池内无此样板配方，可切回自动)")
+                    .toString();
+            }
             return sb.toString();
         }
         if (mod.state == LineModule.State.NO_OUTPUT) {

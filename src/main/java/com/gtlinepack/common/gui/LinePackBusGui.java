@@ -896,7 +896,25 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         tt.addLine(cur == null || cur.isEmpty() ? "§f当前: §b自动（样板提示/静态池/全局反查）" : "§f当前: §b" + cur);
         java.util.List<String> c = candidates(index);
         if (c.isEmpty()) tt.addLine("§8候选: 无（静态池可用）");
-        else for (String s : c) tt.addLine((s.equals(cur) ? "§a▶ " : "§7• ") + s);
+        else for (String s : c) tt.addLine((s.equals(cur) ? "§a▶ " : "§7• ") + s + poolProbe(index, s));
+    }
+
+    /** 单池试匹配：显示该池下当前样板的 EUt/时长（让池间差异可见）。 */
+    private String poolProbe(int index, String pool) {
+        try {
+            PatternInfo info = patternInfo(index);
+            if (info == null) return "";
+            ItemStack m = viewMachine(index);
+            IMetaTileEntity mte = m == null ? null : MachineRecognition.resolve(m);
+            com.gtlinepack.common.machine.SpecialMachine sm = com.gtlinepack.common.machine.SpecialMachine.of(mte);
+            int tv = sm.readTierValue(machine.getStackInSlot(machine.tierSlot(index)));
+            RecipeMatch rm = RecipeMatch
+                .match(info, mte, worldSafe(), machine.moduleCircuit[index], auxList(index), sm, tv, pool);
+            if (rm == null || rm.status != RecipeMatch.Status.OK) return " §c(无匹配)";
+            return " §b" + rm.recipe.mEUt + "EU/t " + rm.recipe.mDuration + "t";
+        } catch (Throwable t) {
+            return "";
+        }
     }
 
     private String tierDesc(int index) {
