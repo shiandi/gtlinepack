@@ -118,41 +118,20 @@ public final class RecipeMatch {
         if (info == null) return new RecipeMatch(Status.NO_PATTERN, null, null);
         final SpecialMachine spec = special == null ? SpecialMachine.NONE : special;
         if (spec.mode != SpecialMachine.Mode.NONE && tierValue < 0) return new RecipeMatch(Status.NO_TIER, null, null);
-        // ① 手动选池优先
+        // ① 手动选池：只在该池匹配
         if (poolOverride != null && !poolOverride.isEmpty()) {
             RecipeMap<?> om = RecipeMap.ALL_RECIPE_MAPS.get(poolOverride);
             return om == null ? new RecipeMatch(Status.NO_MAP, null, poolOverride)
                 : matchInMap(info, mte, om, circuitNumber, providedNonConsumed, spec, tierValue);
         }
-        // ② 机器主池
-        RecipeMap<?> own = ownMapOf(mte);
-        RecipeMatch ownRes = own == null ? null
-            : matchInMap(info, mte, own, circuitNumber, providedNonConsumed, spec, tierValue);
-        if (ownRes != null && ownRes.status == Status.OK) return ownRes;
-        // ③ 样板声明池
-        if (
-            info.recipeMapHint != null && RecipeMap.ALL_RECIPE_MAPS.containsKey(info.recipeMapHint)
-                && (own == null || !own.unlocalizedName.equals(info.recipeMapHint))
-        ) {
-            RecipeMatch hr = matchInMap(
-                info,
-                mte,
-                RecipeMap.ALL_RECIPE_MAPS.get(info.recipeMapHint),
-                circuitNumber,
-                providedNonConsumed,
-                spec,
-                tierValue);
-            if (hr.status == Status.OK) return hr;
-        }
-        // ④ 自动：遍历全部池收集命中；唯一→采用，多个→冲突需手动
+        // ② 自动：遍历该主机的全部配方池（主池+样板声明+字段池；多方块无池时回退全表）
         java.util.List<RecipeMap<?>> hits = globalHits(info, mte, spec, tierValue, providedNonConsumed);
-        // 多方块无主池/声明/字段池时（如 simplification 虚拟池），回退扫全部池；单方块不回退（防跨机器）
         if (hits.isEmpty() && mte instanceof MTEMultiBlockBase)
             hits = globalHits(info, mte, spec, tierValue, providedNonConsumed, allPools());
         if (hits.size() == 1)
             return matchInMap(info, mte, hits.get(0), circuitNumber, providedNonConsumed, spec, tierValue);
         if (hits.size() > 1) return new RecipeMatch(Status.POOL_CONFLICT, null, null);
-        return ownRes != null ? ownRes : new RecipeMatch(Status.NO_MAP, null, info.recipeMapHint);
+        return new RecipeMatch(Status.NO_MAP, null, info.recipeMapHint);
     }
 
     /** 单池内匹配（电压门+严格+宽松+电路规则）。 */
