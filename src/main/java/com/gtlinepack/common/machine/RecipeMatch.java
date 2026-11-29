@@ -116,18 +116,16 @@ public final class RecipeMatch {
         if (info == null) return new RecipeMatch(Status.NO_PATTERN, null, null);
         final SpecialMachine spec = special == null ? SpecialMachine.NONE : special;
         if (spec.mode != SpecialMachine.Mode.NONE && tierValue < 0) return new RecipeMatch(Status.NO_TIER, null, null);
-        RecipeMap<?> map = poolOverride != null && !poolOverride.isEmpty() ? RecipeMap.ALL_RECIPE_MAPS.get(poolOverride)
-            : mapOf(info, mte);
-        if (poolOverride != null && !poolOverride.isEmpty() && map == null)
-            return new RecipeMatch(Status.NO_MAP, null, poolOverride);
-        if (map == null) {
-            // 全局反查仅限多方块主机（单方块一律按自身配方池）
-            if (mte instanceof MTEMultiBlockBase) {
-                RecipeMatch probe = globalProbe(info, spec, tierValue, providedNonConsumed);
-                if (probe != null) return probe;
-            }
-            return new RecipeMatch(Status.NO_MAP, null, info.recipeMapHint);
-        }
+        // 定稿流程：①先读主机（单/多方块）自己的配方池 → ②无静态池才认样板声明的池 →
+        // ③再考虑手动池覆盖 → 都没有=无法解析。全局反查已删除（不允许"读全配方"）。
+        RecipeMap<?> machineMap2 = ownMapOf(mte);
+        RecipeMap<?> map;
+        if (machineMap2 != null) map = machineMap2;
+        else if (info.recipeMapHint != null && RecipeMap.ALL_RECIPE_MAPS.containsKey(info.recipeMapHint))
+            map = RecipeMap.ALL_RECIPE_MAPS.get(info.recipeMapHint);
+        else if (poolOverride != null && !poolOverride.isEmpty()) map = RecipeMap.ALL_RECIPE_MAPS.get(poolOverride);
+        else map = null;
+        if (map == null) return new RecipeMatch(Status.NO_MAP, null, info.recipeMapHint);
 
         // 机器类型一致性：单方块机器的配方池必须与解析出的配方池一致
         if (mte instanceof MTEBasicMachine basic) {
@@ -137,9 +135,10 @@ public final class RecipeMatch {
             }
         }
 
-        // 1) 严格匹配：样板包含配方里所有不消耗输入
+        // 1) 严格匹配：样板包含配方里所有不消耗输入（单方块先过电压门）
         for (GTRecipe recipe : map.getAllRecipes()) {
             if (recipe == null || recipe.mHidden) continue;
+            if (!voltageOk(mte, recipe)) continue;
             if (
                 inputsMatch(recipe, info, false, providedNonConsumed) && outputsMatch(recipe, info)
                     && spec.recipeAllowed(recipe, tierValue)
@@ -157,6 +156,7 @@ public final class RecipeMatch {
         java.util.List<GTRecipe> relaxed = new java.util.ArrayList<>();
         for (GTRecipe recipe : map.getAllRecipes()) {
             if (recipe == null || recipe.mHidden) continue;
+            if (!voltageOk(mte, recipe)) continue;
             if (
                 inputsMatch(recipe, info, true, providedNonConsumed) && outputsMatch(recipe, info)
                     && spec.recipeAllowed(recipe, tierValue)
@@ -193,32 +193,18 @@ public final class RecipeMatch {
         return new RecipeMatch(Status.OK, chosen, map.unlocalizedName, false, relaxed.size());
     }
 
-    /** 收集样板命中的候选池 id（严格→宽松两段，600ms 预算；用于池切换按钮）。 */
+    /** 候选池（机器域）：自身静态池 + 样板声明池；不再全表扫描。 */
     public static java.util.List<String> poolCandidates(PatternInfo info, IMetaTileEntity mte,
         List<ItemStack> providedNonConsumed, SpecialMachine spec, int tierValue) {
         java.util.List<String> out = new java.util.ArrayList<>();
-        if (info == null) return out;
-        long deadline = System.nanoTime() + 600_000_000L;
-        java.util.List<String> keys = new java.util.ArrayList<>(RecipeMap.ALL_RECIPE_MAPS.keySet());
-        java.util.Collections.sort(keys);
-        for (boolean strict : new boolean[] { true, false }) {
-            for (String key : keys) {
-                if (System.nanoTime() > deadline) return out;
-                RecipeMap<?> m = RecipeMap.ALL_RECIPE_MAPS.get(key);
-                if (m == null) continue;
-                boolean hit = false;
-                for (GTRecipe recipe : m.getAllRecipes()) {
-                    if (recipe == null || recipe.mHidden) continue;
-                    if (spec != null && spec.mode != SpecialMachine.Mode.NONE && !spec.recipeAllowed(recipe, tierValue))
-                        continue;
-                    if (inputsMatch(recipe, info, !strict, providedNonConsumed) && outputsMatch(recipe, info)) {
-                        hit = true;
-                        break;
-                    }
-                }
-                if (hit) out.add(key);
-            }
-            if (!out.isEmpty()) return out; // 严格段有结果就不做宽松段
+        RecipeMap<?> own = ownMapOf(mte);
+        if (own != null) out.add(own.unlocalizedName);
+        if (
+            info != null && info.recipeMapHint != null
+                && RecipeMap.ALL_RECIPE_MAPS.containsKey(info.recipeMapHint)
+                && (own == null || !own.unlocalizedName.equals(info.recipeMapHint))
+        ) {
+            out.add(info.recipeMapHint);
         }
         return out;
     }
@@ -243,6 +229,13 @@ public final class RecipeMatch {
                 }
             }
         }
+        return null;
+    }
+
+    /** 机器自身登记的配方池（不看样板）。 */
+    public static RecipeMap<?> ownMapOf(IMetaTileEntity mte) {
+        if (mte instanceof MTEBasicMachine basic) return basic.getRecipeMap();
+        if (mte instanceof MTEMultiBlockBase multi) return multi.getRecipeMap();
         return null;
     }
 
@@ -313,6 +306,15 @@ public final class RecipeMatch {
             if (isIntegratedCircuit(stack) && stack.getItemDamage() == circuitNumber) return true;
         }
         return false;
+    }
+
+    /** 电压门（用户规则：仅单方块按机器电压挡配方；多方块由装箱能源决定）。 */
+    private static boolean voltageOk(IMetaTileEntity mte, GTRecipe recipe) {
+        if (mte instanceof MTEBasicMachine basic) {
+            long maxV = gregtech.api.enums.GTValues.V[Math.min(basic.mTier, gregtech.api.enums.GTValues.V.length - 1)];
+            return recipe.mEUt <= maxV;
+        }
+        return true;
     }
 
     /** 配方的不消耗输入里是否要求电路（配置号>0）。 */
