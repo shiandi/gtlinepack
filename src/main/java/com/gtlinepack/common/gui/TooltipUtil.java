@@ -19,11 +19,22 @@ public final class TooltipUtil {
         return n == null ? f.getName() : n;
     }
 
-    /** 流体来源 mod 猜测 + 注册名。 */
-    public static String fluidOrigin(FluidStack fs) {
-        if (fs == null || fs.getFluid() == null) return "?";
-        String reg = fluidRegistry(fs.getFluid());
-        return modOf(reg) + " §f[" + reg + "]";
+    /** 流体来源 mod：按 Fluid 实现类的根包（ic2.core→ic2, gregtech...→gregtech） */
+    public static String fluidMod(FluidStack fs) {
+        if (fs == null || fs.getFluid() == null) return "未知";
+        String cls = fs.getFluid()
+            .getClass()
+            .getName();
+        if (cls.startsWith("net.minecraft") || cls.startsWith("net.minecraftforge")) return "minecraft/forge";
+        int dot = cls.indexOf('.');
+        if (dot > 0) {
+            String root = cls.substring(0, dot);
+            if (root.equals("gregtech")) return "gregtech (GT)";
+            if (root.equals("ic2")) return "ic2 (IC2)";
+            if (root.equals("appeng")) return "appliedenergistics2";
+            return root;
+        }
+        return cls;
     }
 
     /** 物品 modid:name。 */
@@ -31,15 +42,6 @@ public final class TooltipUtil {
         if (st == null || st.getItem() == null) return "?";
         Object id = GameRegistry.findUniqueIdentifierFor(st.getItem());
         return id == null ? st.getUnlocalizedName() : id.toString();
-    }
-
-    private static String modOf(String reg) {
-        if (reg == null) return "§b?";
-        String lower = reg.toLowerCase();
-        if (lower.startsWith("ic2")) return "§bIC2";
-        if (lower.startsWith("gt.") || lower.startsWith("gregtech")) return "§bGT";
-        if (lower.startsWith("ae2") || lower.startsWith("applied")) return "§bAE2";
-        return "§b" + reg;
     }
 
     /** 流体存量标注：X mB / Y mB（区分大小写 B/b，统一 mB）。 */

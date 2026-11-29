@@ -67,8 +67,10 @@ public class LinePackCacheGui extends MTEHatchBaseGui<MTEHatchLinePackCache> {
                             .value(new FluidSlotSyncHandler(tank))
                             .fluidTooltip((tt, fs) -> {
                                 if (fs != null) {
-                                    tt.addLine("§b" + fs.getLocalizedName() + " " + TooltipUtil.fluidOrigin(fs));
+                                    tt.addLine("§b" + fs.getLocalizedName());
+                                    tt.addLine("§f注册名: " + TooltipUtil.fluidRegistry(fs.getFluid()));
                                     tt.addLine(TooltipUtil.fluidAmount(fs.amount, machine.capacityNow()));
+                                    tt.addLine("§f来源: " + TooltipUtil.fluidMod(fs));
                                 } else {
                                     tt.addLine("§f空罐 / " + machine.capacityNow() + " mB");
                                 }

@@ -409,13 +409,15 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     tooltip.addLine("§f空");
                     return;
                 }
-                tooltip.addLine("§b" + fluid.getLocalizedName() + " " + TooltipUtil.fluidOrigin(fluid));
+                tooltip.addLine("§b" + fluid.getLocalizedName());
+                tooltip.addLine("§f注册名: " + TooltipUtil.fluidRegistry(fluid.getFluid()));
                 tooltip.addLine("§f" + fluid.amount + " mB");
                 if (fluid.getFluid() != null) {
                     tooltip.addLine(
                         "§f温度: " + fluid.getFluid()
                             .getTemperature(fluid) + "K");
                 }
+                tooltip.addLine("§f来源: " + TooltipUtil.fluidMod(fluid));
             });
     }
 
