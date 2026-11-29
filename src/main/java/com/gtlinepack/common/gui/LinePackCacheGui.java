@@ -44,6 +44,7 @@ public class LinePackCacheGui extends MTEHatchBaseGui<MTEHatchLinePackCache> {
         if (machine.isFluid) {
             content.child(
                 new Grid().coverChildren()
+                    .top(14)
                     .size(cols * 18, rows * 18)
                     .gridOfWidthHeight(
                         cols,
@@ -55,6 +56,7 @@ public class LinePackCacheGui extends MTEHatchBaseGui<MTEHatchLinePackCache> {
         } else {
             content.child(
                 new Grid().coverChildren()
+                    .top(14)
                     .size(cols * 18, rows * 18)
                     .gridOfWidthHeight(
                         cols,
