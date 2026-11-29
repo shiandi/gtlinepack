@@ -118,19 +118,20 @@ public final class LineModule {
         isMultiblock = machineMte instanceof MTEMultiBlockBase;
         machineTier = MachineRecognition.validate(m).tier;
         PatternInfo info = PatternInfo.decode(p, world);
-        if (!e) {
-            state = State.DISABLED;
-            match = null;
-            stop();
-            return true;
-        }
         if (info == null) {
-            state = State.NO_RECIPE;
+            state = e ? State.NO_RECIPE : State.DISABLED;
             match = null;
             stop();
             return true;
         }
         match = RecipeMatch.match(info, machineMte, world, c, listOf(a));
+        if (!e) {
+            // 停用：保留匹配结果（产物仍按"下游需要"入缓存），但禁止启动
+            state = State.DISABLED;
+            euPerTick = 0;
+            stop();
+            return true;
+        }
         state = match != null && match.status == RecipeMatch.Status.OK ? State.IDLE : State.MISMATCH;
         if (state != State.IDLE) stop();
         return true;
@@ -144,7 +145,7 @@ public final class LineModule {
 
     /** 按电压档计算超频/并行/耗电。单方块原版超频；多方块完美超频 + 自定义并行。 */
     public void computePower(long controllerVoltage, int capTier) {
-        if (!matchOk()) {
+        if (state == State.DISABLED || !matchOk()) {
             euPerTick = 0;
             ocCount = 0;
             parallel = 1;

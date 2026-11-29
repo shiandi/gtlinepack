@@ -1074,6 +1074,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     /** 按拓扑层级从前到后尝试启动（前线配方优先拿料）。 */
     private void startModules() {
         for (LineModule mod : mModules) {
+            if (mod.state == LineModule.State.DISABLED) continue;
             if (mod.running || !mod.matchOk() || !mod.holdEmpty()) continue;
             if (tryStart(mod)) {
                 // started
