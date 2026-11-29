@@ -74,6 +74,10 @@ public final class LineModule {
     /** 无法启动的具体原因（如"缺输出: 无物品输出总线"）。 */
     public String blockReason;
 
+    /** 本轮实际并行（tryStart 按库存降档；≤ 设定 parallel）。 */
+    public int activeParallel = 1;
+    /** 单份耗电（computePower 按并行=1 计算）。 */
+    public long euPerTickBase;
     /** 电力/超频/并行（computePower 计算）。 */
     public boolean isMultiblock;
     public int machineTier = -1;
@@ -147,6 +151,7 @@ public final class LineModule {
     public void computePower(long controllerVoltage, int capTier) {
         if (state == State.DISABLED || !matchOk()) {
             euPerTick = 0;
+            euPerTickBase = 0;
             ocCount = 0;
             parallel = 1;
             voltageTier = 0;
@@ -175,11 +180,13 @@ public final class LineModule {
                 .setParallel(1);
             if (isMultiblock) calc.enablePerfectOC();
             calc.calculate();
-            euPerTick = Math.max(0, calc.getConsumption()) * parallel;
+            euPerTickBase = Math.max(0, calc.getConsumption());
+            euPerTick = euPerTickBase * parallel;
             duration = Math.max(1, calc.getDuration());
             ocCount = calc.getPerformedOverclocks();
         } catch (Throwable t) {
-            euPerTick = Math.max(0, r.mEUt) * parallel;
+            euPerTickBase = Math.max(0, r.mEUt);
+            euPerTick = euPerTickBase * parallel;
             duration = Math.max(1, r.mDuration);
             ocCount = 0;
         }
@@ -197,6 +204,7 @@ public final class LineModule {
         running = false;
         progress = 0;
         duration = 0;
+        activeParallel = 1;
     }
 
     public GTRecipeView recipe() {

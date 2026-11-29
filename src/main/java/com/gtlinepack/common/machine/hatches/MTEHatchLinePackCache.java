@@ -458,6 +458,17 @@ public class MTEHatchLinePackCache extends MTEHatch {
         return extracted;
     }
 
+    /** 存量统计（通配匹配，不消耗）。 */
+    public int countItem(ItemStack like) {
+        if (isFluid || like == null) return 0;
+        int total = 0;
+        for (int i = 0; i < slotCount; i++) {
+            ItemStack slot = mInventory[i];
+            if (slot != null && gregtech.api.util.GTUtility.areStacksEqual(like, slot, true)) total += slot.stackSize;
+        }
+        return total;
+    }
+
     /** 存在性检查（不消耗输入用）。 */
     public boolean hasItem(ItemStack like) {
         if (isFluid || like == null) return false;

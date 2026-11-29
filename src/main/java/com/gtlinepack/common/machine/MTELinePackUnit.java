@@ -510,14 +510,14 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                 .append(mod.blockReason == null ? "缺输出" : mod.blockReason);
         }
         gregtech.api.util.GTRecipe r = mod.match.recipe;
-        int n = Math.max(1, mod.parallel);
+        int n = Math.max(1, mod.running ? mod.activeParallel : mod.parallel);
         sb.append("\n§b电力: §f")
             .append(mod.euPerTick)
             .append(" EU/t");
         if (mod.isMultiblock) sb.append(" §b超频")
             .append(mod.ocCount)
             .append(" 并行")
-            .append(mod.parallel);
+            .append(mod.running ? mod.activeParallel : mod.parallel);
         if (r.mInputs != null) {
             for (ItemStack in : r.mInputs) {
                 if (in == null) continue;
@@ -1066,7 +1066,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         if (mod.progress < mod.duration) return true;
         // 完成：产物入 hold（下一 tick 路由）
         gregtech.api.util.GTRecipe r = mod.match.recipe;
-        int n = Math.max(1, mod.parallel);
+        int n = Math.max(1, mod.activeParallel);
         if (r.mOutputs != null) {
             for (int oi = 0; oi < r.mOutputs.length; oi++) {
                 ItemStack out = r.mOutputs[oi];
@@ -1131,35 +1131,112 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         return null;
     }
 
-    private boolean tryStart(LineModule mod) {
-        gregtech.api.util.GTRecipe r = mod.match.recipe;
-        int n = Math.max(1, mod.parallel);
-        // 防跳电：当前运行总耗 + 本模块耗 不得超过主机最大输入
-        if (mod.euPerTick > 0 && maxEU > 0 && currentDraw + mod.euPerTick > maxEU) {
-            mod.state = LineModule.State.OVERLOAD;
-            return false;
-        }
-        // 1) 模拟消耗（按并行缩放）
+    /** 并行上限降档：按各输入可支持的份数取最小。 */
+    private int achievableParallel(LineModule mod, gregtech.api.util.GTRecipe r, int cap) {
+        int p = cap;
         if (r.mInputs != null) {
             for (ItemStack in : r.mInputs) {
-                if (in == null) continue;
-                if (in.stackSize <= 0) {
-                    if (!hasNonConsumed(mod, in)) return markStarved(mod);
-                } else {
-                    ItemStack need = in.copy();
-                    need.stackSize = in.stackSize * n;
-                    if (!consumeInputItem(need, true)) return markStarved(mod);
+                if (in == null || in.stackSize <= 0) continue;
+                long avail = countAvailableItem(in);
+                int byStock = (int) Math.min((long) cap, avail / in.stackSize);
+                if (byStock < p) {
+                    // 库存计数不足时全量模拟兜底（ME 总线等一次性来源）
+                    ItemStack full = in.copy();
+                    full.stackSize = in.stackSize * p;
+                    if (consumeInputItem(full, true)) byStock = p;
+                    p = Math.min(p, byStock);
                 }
+                if (p < 1) return 0;
             }
         }
         if (r.mFluidInputs != null) {
             for (FluidStack in : r.mFluidInputs) {
                 if (in == null || in.amount <= 0) continue;
-                FluidStack need = in.copy();
-                need.amount = in.amount * n;
-                if (!consumeInputFluid(need, true)) return markStarved(mod);
+                long avail = countAvailableFluid(in.getFluid());
+                int byStock = (int) Math.min((long) cap, avail / in.amount);
+                if (byStock < p) {
+                    FluidStack full = in.copy();
+                    full.amount = (int) Math.min(Integer.MAX_VALUE, (long) in.amount * p);
+                    if (consumeInputFluid(full, true)) byStock = p;
+                    p = Math.min(p, byStock);
+                }
+                if (p < 1) return 0;
             }
         }
+        return p;
+    }
+
+    private long countAvailableItem(ItemStack per) {
+        long t = 0;
+        for (MTEHatchLinePackCache cache : mItemCaches) t += cache.countItem(per);
+        for (MTEHatchInputBus bus : mInputBusses) {
+            if (bus == null || !bus.isValid()) continue;
+            for (int i = 0; i < bus.getSizeInventory(); i++) {
+                ItemStack slot = bus.getStackInSlot(i);
+                if (slot != null && GTUtility.areStacksEqual(per, slot)) t += slot.stackSize;
+            }
+        }
+        for (IDualInputHatch hatch : mDualInputHatches) {
+            if (hatch == null) continue;
+            java.util.Iterator<? extends IDualInputInventory> it = hatch.inventories();
+            while (it.hasNext()) {
+                ItemStack[] slots = it.next()
+                    .getItemInputs();
+                if (slots == null) continue;
+                for (ItemStack slot : slots) {
+                    if (slot != null && GTUtility.areStacksEqual(per, slot)) t += slot.stackSize;
+                }
+            }
+        }
+        return t;
+    }
+
+    private long countAvailableFluid(net.minecraftforge.fluids.Fluid f) {
+        long t = 0;
+        for (MTEHatchLinePackCache cache : mFluidCaches) t += cache.countFluid(f);
+        try {
+            for (FluidStack st : getStoredFluids()) {
+                if (sameFluid(st, f)) t += st.amount;
+            }
+        } catch (Throwable ignored) {}
+        for (IDualInputHatch hatch : mDualInputHatches) {
+            if (hatch == null || !hatch.supportsFluids()) continue;
+            java.util.Iterator<? extends IDualInputInventory> it = hatch.inventories();
+            while (it.hasNext()) {
+                FluidStack[] fs = it.next()
+                    .getFluidInputs();
+                if (fs == null) continue;
+                for (FluidStack x : fs) {
+                    if (sameFluid(x, f)) t += x.amount;
+                }
+            }
+        }
+        return t;
+    }
+
+    private boolean tryStart(LineModule mod) {
+        gregtech.api.util.GTRecipe r = mod.match.recipe;
+        // 1) 不消耗输入（与并行无关）
+        if (r.mInputs != null) {
+            for (ItemStack in : r.mInputs) {
+                if (in == null || in.stackSize > 0) continue;
+                if (!hasNonConsumed(mod, in)) return markStarved(mod);
+            }
+        }
+        // 2) 并行 = 上限：按库存/电量自动降档（向下兼容，材料不足跑得起几份跑几份）
+        int n = achievableParallel(mod, r, Math.max(1, mod.parallel));
+        if (n < 1) return markStarved(mod);
+        if (mod.euPerTickBase > 0 && maxEU > 0) {
+            long budget = maxEU - currentDraw;
+            if (budget < mod.euPerTickBase) {
+                mod.state = LineModule.State.OVERLOAD;
+                return false;
+            }
+            long byPower = budget / mod.euPerTickBase;
+            if (byPower < n) n = (int) Math.min(n, Math.max(1, byPower));
+        }
+        mod.activeParallel = n;
+        mod.euPerTick = mod.euPerTickBase * n;
         // 1.5) 输出闸门：产物无处可去就不启动（防止静默丢弃）
         String outBlock = missingOutputDest(r);
         if (outBlock != null) {
