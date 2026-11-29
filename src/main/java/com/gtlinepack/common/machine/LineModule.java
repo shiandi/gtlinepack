@@ -174,10 +174,14 @@ public final class LineModule {
         } else {
             tier = machineTier >= 0 ? machineTier : GTUtility.getTier(controllerVoltage);
         }
-        // 并行：单/多方块统一可用，上限由主机档位（T1=32/T2=128/T3=256）钳制
-        int par = Math.max(1, bus.moduleParallel[row]);
-        if (hostParallelCap > 0 && par > hostParallelCap) par = hostParallelCap;
-        parallel = par;
+        // 并行：仅多方块可调（上限随主机档 T1=32/T2=128/T3=256）；单方块固定 1
+        if (isMultiblock) {
+            int par = Math.max(1, bus.moduleParallel[row]);
+            if (hostParallelCap > 0 && par > hostParallelCap) par = hostParallelCap;
+            parallel = par;
+        } else {
+            parallel = 1;
+        }
         if (tier < 0) tier = 0;
         if (tier >= GTValues.V.length) tier = GTValues.V.length - 1;
         voltageTier = tier;
