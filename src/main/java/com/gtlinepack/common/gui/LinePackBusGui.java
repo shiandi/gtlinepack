@@ -610,10 +610,10 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     return "";
             }
         }
-        if (viewPattern(module) == null) return "";
-        RecipeMatch match = recipeMatch(module);
-        if (match != null && match.status == RecipeMatch.Status.OK) return "§a✓";
-        return "§c✗";
+        // 不再用客户端匹配结果显示 ✓（防"无主机也能跑"的误导）；成型后由服务器状态驱动
+        if (viewMachine(module) == null) return "";
+        if (viewPattern(module) == null) return "§f-";
+        return "§e未成型";
     }
 
     /** 机器槽悬停：显示控制器推送的完整诊断（状态/缺料原因/电力/暂存）。 */

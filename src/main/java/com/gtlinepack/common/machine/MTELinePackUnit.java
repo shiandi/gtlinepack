@@ -271,6 +271,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     @Override
     public void clearHatches() {
         super.clearHatches();
+        for (MTEHatchLinePackBus bus : mModuleBuses) {
+            bus.clearHostSync();
+        }
         mModuleBuses.clear();
         mFluidCaches.clear();
         mItemCaches.clear();

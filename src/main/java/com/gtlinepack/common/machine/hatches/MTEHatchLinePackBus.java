@@ -278,6 +278,17 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
         return index;
     }
 
+    /** 结构失去成型时由控制器调用：清掉推送缓存，界面不再显示旧状态/✓。 */
+    public void clearHostSync() {
+        java.util.Arrays.fill(clientRuntimeState, 0);
+        java.util.Arrays.fill(clientModuleEUt, 0L);
+        java.util.Arrays.fill(clientModuleDiag, "");
+        java.util.Arrays.fill(clientPowerInfo, "");
+        clientPowerSummary = "";
+        busPowerMax = 0;
+        busPowerCurrent = 0;
+    }
+
     public int patternSlot(int index) {
         return patternBase + index;
     }

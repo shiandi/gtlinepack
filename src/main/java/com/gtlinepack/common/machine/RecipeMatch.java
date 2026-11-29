@@ -116,11 +116,16 @@ public final class RecipeMatch {
         if (info == null) return new RecipeMatch(Status.NO_PATTERN, null, null);
         final SpecialMachine spec = special == null ? SpecialMachine.NONE : special;
         if (spec.mode != SpecialMachine.Mode.NONE && tierValue < 0) return new RecipeMatch(Status.NO_TIER, null, null);
-        RecipeMap<?> map = mapOf(info, mte);
+        RecipeMap<?> map = poolOverride != null && !poolOverride.isEmpty() ? RecipeMap.ALL_RECIPE_MAPS.get(poolOverride)
+            : mapOf(info, mte);
+        if (poolOverride != null && !poolOverride.isEmpty() && map == null)
+            return new RecipeMatch(Status.NO_MAP, null, poolOverride);
         if (map == null) {
-            // 多模式/静态无池机器（阶段九）：跨全部配方池反查样板对应的配方
-            RecipeMatch probe = globalProbe(info, spec, tierValue, providedNonConsumed);
-            if (probe != null) return probe;
+            // 全局反查仅限多方块主机（单方块一律按自身配方池）
+            if (mte instanceof MTEMultiBlockBase) {
+                RecipeMatch probe = globalProbe(info, spec, tierValue, providedNonConsumed);
+                if (probe != null) return probe;
+            }
             return new RecipeMatch(Status.NO_MAP, null, info.recipeMapHint);
         }
 

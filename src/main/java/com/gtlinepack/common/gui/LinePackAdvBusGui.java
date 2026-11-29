@@ -507,7 +507,11 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
 
     private String statusText(int line) {
         int code = pushedRuntime[line];
-        if (code <= 0) return "§8-";
+        if (code <= 0) {
+            if (machine.getStackInSlot(machine.machineOf(line)) == null) return "§8-";
+            if (machine.getStackInSlot(machine.patternSlot(line)) == null) return "§f-";
+            return "§e未成型";
+        }
         LineModule.State[] all = LineModule.State.values();
         LineModule.State st = all[Math.min(code / 100, all.length - 1)];
         int pct = code % 100;
