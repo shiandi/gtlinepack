@@ -74,6 +74,8 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private final IntSyncValue[] enabledSync = new IntSyncValue[MTEHatchLinePackBus.MAX_MODULES];
     private final StringSyncValue[] poolSync = new StringSyncValue[MTEHatchLinePackBus.MAX_MODULES];
     private final ButtonWidget<?>[] poolButtons = new ButtonWidget<?>[MTEHatchLinePackBus.MAX_MODULES];
+    private final String[] poolTextKey = new String[MTEHatchLinePackBus.MAX_MODULES];
+    private final String[] poolTextVal = new String[MTEHatchLinePackBus.MAX_MODULES];
     private final java.util.List<String>[] poolOptions = new java.util.List[MTEHatchLinePackBus.MAX_MODULES];
     private final IntSyncValue[] voltageSync = new IntSyncValue[MTEHatchLinePackBus.MAX_MODULES];
     private final IntSyncValue[] parallelSync = new IntSyncValue[MTEHatchLinePackBus.MAX_MODULES];
@@ -917,12 +919,29 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     }
 
     private void poolTooltip(com.cleanroommc.modularui.screen.RichTooltip tt, int index) {
-        tt.addLine("§b配方池切换（点击循环：自动→候选…）");
+        // 动态 IKey：每帧重读，保证悬停提示即时刷新（文本带缓存防卡顿）
+        tt.addLine(com.cleanroommc.modularui.api.drawable.IKey.dynamic(() -> poolText(index)));
+    }
+
+    private String poolText(int index) {
         String cur = machine.modulePool[index];
-        tt.addLine(cur == null || cur.isEmpty() ? "§f当前: §b自动（样板提示/静态池/全局反查）" : "§f当前: §b" + cur);
+        ItemStack pat = machine.getStackInSlot(machine.patternSlot(index));
+        ItemStack mac = machine.getStackInSlot(machine.moduleSlot(index));
+        String key = System.identityHashCode(
+            pat) + ":" + machine.moduleCircuit[index] + ":" + cur + ":" + System.identityHashCode(mac);
+        if (key.equals(poolTextKey[index])) return poolTextVal[index];
+        StringBuilder sb = new StringBuilder("§b配方池切换（点击循环：自动→候选…）\n");
+        sb.append(cur == null || cur.isEmpty() ? "§f当前: §b自动" : "§f当前: §b" + cur)
+            .append('\n');
         java.util.List<String> c = candidates(index);
-        if (c.isEmpty()) tt.addLine("§8候选: 无（静态池可用）");
-        else for (String s : c) tt.addLine((s.equals(cur) ? "§a▶ " : "§7• ") + s + poolProbe(index, s));
+        if (c.isEmpty()) sb.append("§8候选: 无（静态池可用）");
+        else for (String s : c) sb.append(s.equals(cur) ? "§a▶ " : "§7• ")
+            .append(s)
+            .append(poolProbe(index, s))
+            .append('\n');
+        poolTextKey[index] = key;
+        poolTextVal[index] = sb.toString();
+        return poolTextVal[index];
     }
 
     /** 单池试匹配：显示该池下当前样板的 EUt/时长（让池间差异可见）。 */
