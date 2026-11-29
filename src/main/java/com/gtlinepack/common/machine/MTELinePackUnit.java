@@ -634,6 +634,32 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                     + ")"
                     + " 模块="
                     + mModules.size()));
+        StringBuilder csb = new StringBuilder("§d缓存内容:");
+        int cn = 0;
+        for (MTEHatchLinePackCache c : mFluidCaches) {
+            for (FluidStack cf : c.fluidContents()) {
+                csb.append(" §f")
+                    .append(cf.getLocalizedName())
+                    .append('=')
+                    .append(cf.amount);
+                if (++cn >= 6) break;
+            }
+            if (cn >= 6) break;
+        }
+        if (cn == 0) csb.append(" §8液空");
+        cn = 0;
+        for (MTEHatchLinePackCache c : mItemCaches) {
+            for (ItemStack ci : c.itemContents()) {
+                csb.append(" §f")
+                    .append(ci.stackSize)
+                    .append('x')
+                    .append(ci.getDisplayName());
+                if (++cn >= 5) break;
+            }
+            if (cn >= 5) break;
+        }
+        if (cn == 0) csb.append(" §8物空");
+        player.addChatMessage(new net.minecraft.util.ChatComponentText(csb.toString()));
         try {
             java.util.ArrayList<net.minecraftforge.fluids.FluidStack> fluids = getStoredFluids();
             StringBuilder sb = new StringBuilder("§7仓内流体:");
@@ -814,8 +840,11 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     /** 流体消耗：GT 常规路径（输入仓，跨仓累计）→ 双输入仓累计兜底（跨槽拆取）。 */
     private boolean consumeInputFluid(FluidStack need, boolean simulate) {
         if (need == null || need.amount <= 0) return true;
-        // 精确统计可用量：跨所有输入仓的每个罐（四重仓一次 drain 只取一罐，GT simulate 会少算）
+        // 精确统计可用量：流体缓存仓 + 跨所有输入仓的每个罐
         int available = 0;
+        for (MTEHatchLinePackCache cache : mFluidCaches) {
+            available += cache.countFluid(need.getFluid());
+        }
         for (MTEHatchInput hatch : mInputHatches) {
             if (hatch == null || !hatch.isValid()) continue;
             FluidTankInfo[] infos = hatch.getTankInfo(ForgeDirection.UNKNOWN);
@@ -841,7 +870,11 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         if (available >= need.amount) {
             if (simulate) return true;
             int remaining = need.amount;
-            // 重复 drain 以跨四重仓的多个罐
+            // 0) 缓存仓最先消耗（腾出中转空间）
+            for (MTEHatchLinePackCache cache : mFluidCaches) {
+                if (remaining <= 0) break;
+                remaining -= cache.drainFluid(need.getFluid(), remaining, true);
+            }
             for (MTEHatchInput hatch : mInputHatches) {
                 if (remaining <= 0) break;
                 if (hatch == null || !hatch.isValid()) continue;

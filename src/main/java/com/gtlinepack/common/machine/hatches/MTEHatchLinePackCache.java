@@ -39,7 +39,13 @@ public class MTEHatchLinePackCache extends MTEHatch {
     public final int cacheTier;
     public final boolean isFluid;
     public final int slotCount;
+    /** 兼容旧引用；运行期一律用 capacityNow()（热重载） */
     public final int capacityPerSlot;
+
+    /** 运行时读取配置 → 改容量无需重启 */
+    public int capacityNow() {
+        return capacityFor(cacheTier, isFluid);
+    }
 
     private FluidStack[] mStoredFluid;
     private FluidStackTank[] fluidTanks;
@@ -137,6 +143,23 @@ public class MTEHatchLinePackCache extends MTEHatch {
             return new LinePackCacheGui(this).build(data, syncManager, uiSettings);
         } catch (Throwable t) {
             GTLinePack.LOG.error("GTLinePack: 缓存仓 GUI 构建失败，回退默认界面", t);
+            try {
+                IGregTechTileEntity b = getBaseMetaTileEntity();
+                if (b != null && !b.isClientSide()) {
+                    StackTraceElement top = t.getStackTrace().length > 0 ? t.getStackTrace()[0] : null;
+                    @SuppressWarnings("unchecked")
+                    java.util.List<net.minecraft.entity.player.EntityPlayerMP> pls = cpw.mods.fml.common.FMLCommonHandler
+                        .instance()
+                        .getMinecraftServerInstance()
+                        .getConfigurationManager().playerEntityList;
+                    for (net.minecraft.entity.player.EntityPlayerMP p : pls) {
+                        p.addChatMessage(
+                            new net.minecraft.util.ChatComponentText(
+                                "§c[GTLP-DIAG] 缓存仓GUI失败: " + t.getClass()
+                                    .getSimpleName() + ": " + t.getMessage() + " @" + top));
+                    }
+                }
+            } catch (Throwable ignored) {}
             return super.buildUI(data, syncManager, uiSettings);
         }
     }
@@ -182,12 +205,12 @@ public class MTEHatchLinePackCache extends MTEHatch {
 
     @Override
     public int getSlotLimit(int slot) {
-        return isFluid ? 64 : capacityPerSlot;
+        return isFluid ? 64 : capacityNow();
     }
 
     @Override
     public int getInventoryStackLimit() {
-        return isFluid ? 64 : capacityPerSlot;
+        return isFluid ? 64 : capacityNow();
     }
 
     // ────────────────────────── IFluidHandler（多罐聚合） ──────────────────────────
@@ -301,18 +324,19 @@ public class MTEHatchLinePackCache extends MTEHatch {
     public long insertFluid(FluidStack stack, boolean simulate) {
         if (!isFluid || stack == null || stack.amount <= 0) return 0;
         int remaining = stack.amount;
+        final int cap = capacityNow();
         // 1) 合并同种
         for (int i = 0; i < slotCount && remaining > 0; i++) {
             FluidStack t = mStoredFluid[i];
-            if (t == null || t.getFluid() != stack.getFluid() || t.amount >= capacityPerSlot) continue;
-            int take = Math.min(remaining, capacityPerSlot - t.amount);
+            if (t == null || t.getFluid() != stack.getFluid() || t.amount >= cap) continue;
+            int take = Math.min(remaining, cap - t.amount);
             if (!simulate) t.amount += take;
             remaining -= take;
         }
         // 2) 空罐
         for (int i = 0; i < slotCount && remaining > 0; i++) {
             if (mStoredFluid[i] != null && mStoredFluid[i].amount > 0) continue;
-            int take = Math.min(remaining, capacityPerSlot);
+            int take = Math.min(remaining, cap);
             if (!simulate) {
                 FluidStack ns = stack.copy();
                 ns.amount = take;
@@ -355,12 +379,13 @@ public class MTEHatchLinePackCache extends MTEHatch {
     public int insertItem(ItemStack stack, boolean simulate) {
         if (isFluid || stack == null || stack.stackSize <= 0) return 0;
         int remaining = stack.stackSize;
+        final int cap = capacityNow();
         for (int i = 0; i < slotCount && remaining > 0; i++) {
             ItemStack slot = mInventory[i];
             if (slot == null || slot.getMaxStackSize() == 0) continue;
-            if (!ItemStack.areItemStacksEqual(stack, slot)) continue;
-            if (slot.stackSize >= capacityPerSlot) continue;
-            int take = Math.min(remaining, capacityPerSlot - slot.stackSize);
+            if (!gregtech.api.util.GTUtility.areStacksEqual(stack, slot, false)) continue;
+            if (slot.stackSize >= cap) continue;
+            int take = Math.min(remaining, cap - slot.stackSize);
             if (!simulate) {
                 slot.stackSize += take;
                 mInventory[i] = slot;
@@ -369,7 +394,7 @@ public class MTEHatchLinePackCache extends MTEHatch {
         }
         for (int i = 0; i < slotCount && remaining > 0; i++) {
             if (mInventory[i] != null && mInventory[i].stackSize > 0) continue;
-            int take = Math.min(remaining, capacityPerSlot);
+            int take = Math.min(remaining, cap);
             if (!simulate) {
                 ItemStack ns = stack.copy();
                 ns.stackSize = take;
@@ -392,14 +417,14 @@ public class MTEHatchLinePackCache extends MTEHatch {
         int avail = 0;
         for (int i = 0; i < slotCount && avail < wanted; i++) {
             ItemStack slot = mInventory[i];
-            if (slot != null && ItemStack.areItemStacksEqual(need, slot)) avail += slot.stackSize;
+            if (slot != null && gregtech.api.util.GTUtility.areStacksEqual(need, slot, true)) avail += slot.stackSize;
         }
         int extracted = Math.min(avail, wanted);
         if (extracted <= 0 || simulate) return extracted;
         int remaining = extracted;
         for (int i = 0; i < slotCount && remaining > 0; i++) {
             ItemStack slot = mInventory[i];
-            if (slot == null || !ItemStack.areItemStacksEqual(need, slot)) continue;
+            if (slot == null || !gregtech.api.util.GTUtility.areStacksEqual(need, slot, true)) continue;
             int take = Math.min(remaining, slot.stackSize);
             slot.stackSize -= take;
             remaining -= take;

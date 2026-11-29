@@ -50,7 +50,7 @@ public class LinePackCacheGui extends MTEHatchBaseGui<MTEHatchLinePackCache> {
                         rows,
                         ($x, $y, index) -> index < n
                             ? new FluidSlot().syncHandler(new FluidSlotSyncHandler(machine.getFluidTanks()[index]))
-                            : null)
+                            : new com.cleanroommc.modularui.widget.ParentWidget<>())
                     .center());
         } else {
             content.child(
@@ -82,12 +82,12 @@ public class LinePackCacheGui extends MTEHatchBaseGui<MTEHatchLinePackCache> {
         return content;
     }
 
-    /** 自动布局：1→1列，≤4→2，≤9→3，≤16→4，其余 8 列封顶。 */
+    /** 自动布局：从 8 列往下找能整除 n 的列数（保证网格无空洞），n 为素数时退化为 1 列。 */
     private static int gridCols(int n) {
         if (n <= 1) return 1;
-        if (n <= 4) return 2;
-        if (n <= 9) return 3;
-        if (n <= 16) return 4;
-        return 8;
+        for (int c = Math.min(8, n); c >= 1; c--) {
+            if (n % c == 0) return c;
+        }
+        return 1;
     }
 }
