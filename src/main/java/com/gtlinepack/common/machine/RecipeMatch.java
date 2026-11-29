@@ -146,6 +146,9 @@ public final class RecipeMatch {
         }
         // ④ 自动：遍历全部池收集命中；唯一→采用，多个→冲突需手动
         java.util.List<RecipeMap<?>> hits = globalHits(info, mte, spec, tierValue, providedNonConsumed);
+        // 多方块无主池/声明/字段池时（如 simplification 虚拟池），回退扫全部池；单方块不回退（防跨机器）
+        if (hits.isEmpty() && mte instanceof MTEMultiBlockBase)
+            hits = globalHits(info, mte, spec, tierValue, providedNonConsumed, allPools());
         if (hits.size() == 1)
             return matchInMap(info, mte, hits.get(0), circuitNumber, providedNonConsumed, spec, tierValue);
         if (hits.size() > 1) return new RecipeMatch(Status.POOL_CONFLICT, null, null);
@@ -209,9 +212,25 @@ public final class RecipeMatch {
     /** 自动模式：扫描全部池，返回样板（宽松）命中的池列表，120ms 预算。 */
     private static java.util.List<RecipeMap<?>> globalHits(PatternInfo info, IMetaTileEntity mte, SpecialMachine spec,
         int tierValue, List<ItemStack> provided) {
+        return globalHits(info, mte, spec, tierValue, provided, machinePools(info, mte));
+    }
+
+    private static java.util.List<RecipeMap<?>> allPools() {
+        java.util.List<String> keys = new java.util.ArrayList<>(RecipeMap.ALL_RECIPE_MAPS.keySet());
+        java.util.Collections.sort(keys);
+        java.util.List<RecipeMap<?>> out = new java.util.ArrayList<>();
+        for (String k : keys) {
+            RecipeMap<?> m = RecipeMap.ALL_RECIPE_MAPS.get(k);
+            if (m != null) out.add(m);
+        }
+        return out;
+    }
+
+    private static java.util.List<RecipeMap<?>> globalHits(PatternInfo info, IMetaTileEntity mte, SpecialMachine spec,
+        int tierValue, List<ItemStack> provided, java.util.List<RecipeMap<?>> pools) {
         java.util.List<RecipeMap<?>> hits = new java.util.ArrayList<>();
         long deadline = System.nanoTime() + 120_000_000L;
-        for (RecipeMap<?> m : machinePools(info, mte)) {
+        for (RecipeMap<?> m : pools) {
             if (System.nanoTime() > deadline) break;
             if (m == null) continue;
             for (GTRecipe recipe : m.getAllRecipes()) {
@@ -235,9 +254,12 @@ public final class RecipeMatch {
         if (own != null) out.add(own.unlocalizedName);
         if (info != null && info.recipeMapHint != null && RecipeMap.ALL_RECIPE_MAPS.containsKey(info.recipeMapHint))
             out.add(info.recipeMapHint);
-        if (
-            info != null
-        ) for (RecipeMap<?> m : globalHits(info, mte, spec, tierValue, providedNonConsumed)) out.add(m.unlocalizedName);
+        if (info != null) {
+            java.util.List<RecipeMap<?>> hh = globalHits(info, mte, spec, tierValue, providedNonConsumed);
+            if (hh.isEmpty() && mte instanceof MTEMultiBlockBase)
+                hh = globalHits(info, mte, spec, tierValue, providedNonConsumed, allPools());
+            for (RecipeMap<?> m : hh) out.add(m.unlocalizedName);
+        }
         return new java.util.ArrayList<>(out);
     }
 
