@@ -880,7 +880,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             int i = c.indexOf(cur);
             next = (i < 0 || i + 1 >= c.size()) ? null : c.get(i + 1);
         }
-        if (poolSync[index] != null) poolSync[index].setValue(next == null ? "" : next, true, true);
+        if (poolSync[index] != null) poolSync[index].setValue(next == null ? "" : next);
         poolOptions[index] = null;
     }
 

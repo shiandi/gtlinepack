@@ -120,9 +120,10 @@ public final class RecipeMatch {
         // ③再考虑手动池覆盖 → 都没有=无法解析。全局反查已删除（不允许"读全配方"）。
         RecipeMap<?> machineMap2 = ownMapOf(mte);
         RecipeMap<?> map;
-        if (machineMap2 != null) map = machineMap2; // ① 机器自己的池，最大
-        else if (poolOverride != null && !poolOverride.isEmpty() && RecipeMap.ALL_RECIPE_MAPS.containsKey(poolOverride))
-            map = RecipeMap.ALL_RECIPE_MAPS.get(poolOverride); // ② 手动锁池
+        // ① 手动选池优先（候选本就来自机器域，用户显式选择应生效，覆盖多主池机器的主池）
+        if (poolOverride != null && !poolOverride.isEmpty() && RecipeMap.ALL_RECIPE_MAPS.containsKey(poolOverride))
+            map = RecipeMap.ALL_RECIPE_MAPS.get(poolOverride);
+        else if (machineMap2 != null) map = machineMap2; // ② 默认=机器自己的池
         else if (info.recipeMapHint != null && RecipeMap.ALL_RECIPE_MAPS.containsKey(info.recipeMapHint))
             map = RecipeMap.ALL_RECIPE_MAPS.get(info.recipeMapHint); // ③ 样板声明
         else map = null;
