@@ -1,5 +1,8 @@
 package com.gtlinepack.common.gui;
 
+import net.minecraft.item.ItemStack;
+import net.minecraftforge.fluids.FluidStack;
+
 import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.utils.Alignment;
@@ -46,14 +49,31 @@ public class LinePackCacheGui extends MTEHatchBaseGui<MTEHatchLinePackCache> {
                 new Grid().coverChildren()
                     .top(14)
                     .size(cols * 18, rows * 18)
-                    .gridOfWidthHeight(
-                        cols,
-                        rows,
-                        ($x, $y, index) -> index < n ? new FluidDisplayWidget().size(18, 18)
-                            .displayAmount(true)
-                            .capacity(machine.capacityNow())
-                            .value(new FluidSlotSyncHandler(machine.getFluidTanks()[index]))
-                            : new com.cleanroommc.modularui.widget.ParentWidget<>())
+                    .gridOfWidthHeight(cols, rows, ($x, $y, index) -> {
+                        if (index >= n) return new com.cleanroommc.modularui.widget.ParentWidget<>();
+                        final com.cleanroommc.modularui.utils.fluid.FluidStackTank tank = machine
+                            .getFluidTanks()[index];
+                        // 满图标渲染（不按容量比例），存量/来源靠悬停标注
+                        FluidDisplayWidget w = new FluidDisplayWidget() {
+
+                            @Override
+                            public int getCapacity() {
+                                FluidStack f = tank.getFluid();
+                                return f == null ? 1 : Math.max(1, f.amount);
+                            }
+                        };
+                        return w.size(18, 18)
+                            .displayAmount(false)
+                            .value(new FluidSlotSyncHandler(tank))
+                            .fluidTooltip((tt, fs) -> {
+                                if (fs != null) {
+                                    tt.addLine("§b" + fs.getLocalizedName() + " " + TooltipUtil.fluidOrigin(fs));
+                                    tt.addLine(TooltipUtil.fluidAmount(fs.amount, machine.capacityNow()));
+                                } else {
+                                    tt.addLine("§f空罐 / " + machine.capacityNow() + " mB");
+                                }
+                            });
+                    })
                     .center());
         } else {
             content.child(
@@ -68,7 +88,10 @@ public class LinePackCacheGui extends MTEHatchBaseGui<MTEHatchLinePackCache> {
                                 new ModularSlot(machine.getInventoryHandler(), index).slotGroup("gtlp_cache_items")
                                     .canPut(false)
                                     .canTake(true))
-                            : null)
+                            .tooltipDynamic(tt -> {
+                                ItemStack st = machine.getStackInSlot(index);
+                                if (st != null) tt.addLine("§f来源: " + TooltipUtil.itemOrigin(st));
+                            }) : null)
                     .center());
         }
         content.child(

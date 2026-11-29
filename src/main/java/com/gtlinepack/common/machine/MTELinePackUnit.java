@@ -605,7 +605,11 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         if (r.mFluidInputs != null) {
             for (FluidStack in : r.mFluidInputs) {
                 if (in != null && in.amount > 0 && !consumeInputFluid(in, true)) {
-                    return "缺流体:" + in.getLocalizedName() + "=" + in.amount;
+                    return "缺流体:" + in.getLocalizedName()
+                        + "["
+                        + net.minecraftforge.fluids.FluidRegistry.getFluidName(in.getFluid())
+                        + "]="
+                        + in.amount;
                 }
             }
         }
@@ -668,7 +672,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                 if (f == null || f.amount <= 0) continue;
                 sb.append(" §f")
                     .append(f.getLocalizedName())
-                    .append("=")
+                    .append("[")
+                    .append(net.minecraftforge.fluids.FluidRegistry.getFluidName(f.getFluid()))
+                    .append("]=")
                     .append(f.amount)
                     .append("mB");
                 if (++n >= 8) break;
@@ -709,6 +715,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                     }
                     st.append(" §f")
                         .append(in.getLocalizedName())
+                        .append("[")
+                        .append(net.minecraftforge.fluids.FluidRegistry.getFluidName(in.getFluid()))
+                        .append("]")
                         .append("=")
                         .append(in.amount)
                         .append(ok ? "§a✓" : "§c✗");

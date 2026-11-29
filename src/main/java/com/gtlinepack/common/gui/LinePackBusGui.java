@@ -395,6 +395,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     tooltip.addLine("§f空");
                 } else {
                     tooltip.addFromItem(shown);
+                    tooltip.addLine("§f来源: " + TooltipUtil.itemOrigin(shown));
                 }
             });
     }
@@ -408,7 +409,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     tooltip.addLine("§f空");
                     return;
                 }
-                tooltip.addLine("§b" + fluid.getLocalizedName());
+                tooltip.addLine("§b" + fluid.getLocalizedName() + " " + TooltipUtil.fluidOrigin(fluid));
                 tooltip.addLine("§f" + fluid.amount + " mB");
                 if (fluid.getFluid() != null) {
                     tooltip.addLine(
