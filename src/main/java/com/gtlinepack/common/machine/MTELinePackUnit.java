@@ -327,7 +327,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         }
         updatePowerInfo();
         for (LineModule mod : mModules) {
-            if (!mod.running) mod.computePower(maxVoltage, voltageCapTier);
+            if (!mod.running) mod.computePower(maxVoltage, voltageCapTier, mod.bus.clientParallelCap);
         }
 
         boolean anyRunning = false;
@@ -361,10 +361,12 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         } catch (Throwable ignored) {}
         int energyTier = GTUtility.getTier(Math.max(maxVoltage, exoticV));
         voltageCapTier = Math.min(energyTier + 1, GTValues.VN.length - 1);
+        int parCap = hostTier <= 1 ? 32 : hostTier == 2 ? 128 : 256;
         for (MTEHatchLinePackBus bus : mModuleBuses) {
             bus.busPowerMax = 0;
             bus.busPowerCurrent = 0;
             bus.clientVoltageCap = voltageCapTier;
+            bus.clientParallelCap = parCap;
         }
         long draw = 0;
         // 高级仓最大耗电 = 每台机器"最贵配方"之和（一机只跑一条），普通仓 = 全部配方之和

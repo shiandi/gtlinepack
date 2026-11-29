@@ -130,7 +130,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             syncManager.syncValue("gtlinepack_volt_" + i, volt);
 
             IntSyncValue para = new IntSyncValue(() -> machine.moduleParallel[index], value -> {
-                machine.moduleParallel[index] = Math.min(256, Math.max(1, value));
+                machine.moduleParallel[index] = Math.min(Math.max(1, machine.clientParallelCap), Math.max(1, value));
                 if (
                     !machine.getBaseMetaTileEntity()
                         .isClientSide()
@@ -159,6 +159,12 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             () -> machine.clientVoltageCap,
             v -> {});
         syncManager.syncValue("gtlinepack_voltcap", cap);
+        IntSyncValue pcap = new IntSyncValue(
+            () -> clientParallelCap,
+            v -> clientParallelCap = v,
+            () -> machine.clientParallelCap,
+            v -> {});
+        syncManager.syncValue("gtlinepack_paracap", pcap);
         for (int i = 0; i < machine.moduleCount; i++) {
             final int row = i;
             registerPush(

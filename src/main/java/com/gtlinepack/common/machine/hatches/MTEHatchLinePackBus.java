@@ -90,6 +90,8 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     public long busPowerCurrent;
     /** 控制器写入：本仓模块可设的电压档上限（=能源仓等级+1）。 */
     public int clientVoltageCap = 14;
+    /** 控制器写入：并行上限（主机档 T1=32 / T2=128 / T3=256）。 */
+    public int clientParallelCap = 32;
     /** 控制器写入的每模块完整诊断文本（机器/状态/缺料原因/电力，多行）。 */
     public final String[] clientModuleDiag = new String[MAX_MODULES];
 

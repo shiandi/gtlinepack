@@ -156,7 +156,7 @@ public final class LineModule {
     }
 
     /** 按电压档计算超频/并行/耗电。单方块原版超频；多方块完美超频 + 自定义并行。 */
-    public void computePower(long controllerVoltage, int capTier) {
+    public void computePower(long controllerVoltage, int capTier, int hostParallelCap) {
         if (state == State.DISABLED || !matchOk()) {
             euPerTick = 0;
             euPerTickBase = 0;
@@ -171,11 +171,13 @@ public final class LineModule {
             int set = bus.moduleVoltage[row];
             if (set > capTier) set = capTier; // 上限 = 能源仓等级 + 1
             tier = set > 0 ? set : GTUtility.getTier(controllerVoltage);
-            parallel = Math.max(1, bus.moduleParallel[row]);
         } else {
             tier = machineTier >= 0 ? machineTier : GTUtility.getTier(controllerVoltage);
-            parallel = 1;
         }
+        // 并行：单/多方块统一可用，上限由主机档位（T1=32/T2=128/T3=256）钳制
+        int par = Math.max(1, bus.moduleParallel[row]);
+        if (hostParallelCap > 0 && par > hostParallelCap) par = hostParallelCap;
+        parallel = par;
         if (tier < 0) tier = 0;
         if (tier >= GTValues.V.length) tier = GTValues.V.length - 1;
         voltageTier = tier;
@@ -186,7 +188,8 @@ public final class LineModule {
                 .setEUt(voltage)
                 .setAmperage(1)
                 .setParallel(1);
-            if (isMultiblock) calc.enablePerfectOC();
+            // 用户规则：全部无损（完美）超频，单方块同样
+            calc.enablePerfectOC();
             calc.calculate();
             euPerTickBase = Math.max(0, calc.getConsumption());
             euPerTick = euPerTickBase * parallel;

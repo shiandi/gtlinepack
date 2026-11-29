@@ -82,8 +82,9 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
 
             IntSyncValue para = new IntSyncValue(() -> machine.moduleParallel[line], v -> {
                 int base = machine.machineOf(line) * ROWS;
+                int mcap = Math.max(1, machine.clientParallelCap);
                 for (int k = 0; k < ROWS && base + k < machine.moduleCount; k++)
-                    machine.moduleParallel[base + k] = Math.min(256, Math.max(1, v));
+                    machine.moduleParallel[base + k] = Math.min(mcap, Math.max(1, v));
                 markDirty();
             }).allowC2S();
             paraSync[i] = para;
@@ -327,7 +328,8 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
     }
 
     private void adjustP(int firstLine, int d) {
-        int v = Math.max(1, Math.min(256, machine.moduleParallel[firstLine] + d));
+        int mcap = Math.max(1, machine.clientParallelCap);
+        int v = Math.max(1, Math.min(mcap, machine.moduleParallel[firstLine] + d));
         for (int k = 0; k < ROWS && firstLine + k < machine.moduleCount; k++) machine.moduleParallel[firstLine + k] = v;
         markDirty();
     }
