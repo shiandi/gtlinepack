@@ -141,9 +141,9 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
     }
 
     private java.util.List<String> candidates(int line) {
-        java.util.List<String> cur = poolOptions[line];
-        if (cur != null) return cur;
         ItemStack p = machine.getStackInSlot(machine.patternSlot(line));
+        java.util.List<String> cur = poolOptions[line];
+        if (cur != null && cachedPatStack[line] == p) return cur;
         PatternInfo info = p == null ? null : patInfo(line);
         if (info == null) return java.util.Collections.emptyList();
         ItemStack m = machine.getStackInSlot(machine.machineOf(line));
