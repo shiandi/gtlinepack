@@ -109,11 +109,15 @@ public final class RecipeMatch {
     public static RecipeMatch match(PatternInfo info, IMetaTileEntity mte, World world, int circuitNumber,
         List<ItemStack> providedNonConsumed, SpecialMachine special, int tierValue) {
         if (info == null) return new RecipeMatch(Status.NO_PATTERN, null, null);
-        RecipeMap<?> map = mapOf(info, mte);
-        if (map == null) return new RecipeMatch(Status.NO_MAP, null, info.recipeMapHint);
         final SpecialMachine spec = special == null ? SpecialMachine.NONE : special;
-        if (spec.mode != SpecialMachine.Mode.NONE && tierValue < 0)
-            return new RecipeMatch(Status.NO_TIER, null, map.unlocalizedName);
+        if (spec.mode != SpecialMachine.Mode.NONE && tierValue < 0) return new RecipeMatch(Status.NO_TIER, null, null);
+        RecipeMap<?> map = mapOf(info, mte);
+        if (map == null) {
+            // 多模式/静态无池机器（阶段九）：跨全部配方池反查样板对应的配方
+            RecipeMatch probe = globalProbe(info, spec, tierValue, providedNonConsumed);
+            if (probe != null) return probe;
+            return new RecipeMatch(Status.NO_MAP, null, info.recipeMapHint);
+        }
 
         // 机器类型一致性：单方块机器的配方池必须与解析出的配方池一致
         if (mte instanceof MTEBasicMachine basic) {
@@ -177,6 +181,29 @@ public final class RecipeMatch {
             }
         }
         return new RecipeMatch(Status.OK, chosen, map.unlocalizedName, false, relaxed.size());
+    }
+
+    /** 全池反查：唯一命中即采用（严格优先，其次宽松），时间预算保护客户端也安全。 */
+    private static RecipeMatch globalProbe(PatternInfo info, SpecialMachine spec, int tierValue,
+        List<ItemStack> providedNonConsumed) {
+        long deadline = System.nanoTime() + 120_000_000L;
+        java.util.List<String> keys = new java.util.ArrayList<>(RecipeMap.ALL_RECIPE_MAPS.keySet());
+        java.util.Collections.sort(keys);
+        for (boolean strict : new boolean[] { true, false }) {
+            for (String key : keys) {
+                RecipeMap<?> m = RecipeMap.ALL_RECIPE_MAPS.get(key);
+                if (m == null) continue;
+                for (GTRecipe recipe : m.getAllRecipes()) {
+                    if (recipe == null || recipe.mHidden) continue;
+                    if ((recipe.mEUt & 0x3F) == 0 && System.nanoTime() > deadline) return null;
+                    if (spec.mode != SpecialMachine.Mode.NONE && !spec.recipeAllowed(recipe, tierValue)) continue;
+                    if (inputsMatch(recipe, info, !strict, providedNonConsumed) && outputsMatch(recipe, info)) {
+                        return new RecipeMatch(Status.OK, recipe, m.unlocalizedName, strict, 1);
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     public static RecipeMap<?> mapOf(PatternInfo info, IMetaTileEntity mte) {

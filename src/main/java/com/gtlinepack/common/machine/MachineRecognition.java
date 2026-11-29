@@ -192,9 +192,8 @@ public final class MachineRecognition {
             if (isBlacklisted(className, identifier)) {
                 return new Result(Status.BLACKLISTED, displayName, -1, identifier);
             }
-            if (hasModeSwitcher(mte.getClass())) {
-                return new Result(Status.MULTI_MODE, displayName, -1, identifier);
-            }
+            // 多方块不再因"多模式"拒绝：配方由样板全局反查确定（阶段九）
+
             return new Result(Status.OK, displayName, -1, identifier);
         }
 
