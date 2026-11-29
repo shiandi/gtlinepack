@@ -302,7 +302,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                         .slotGroup("gtlinepack_modules"))
                 .tooltipDynamic(tooltip -> appendDiagTooltip(tooltip, index)));
         block.child(
-            new TextWidget<>(IKey.dynamic(() -> tierText(index) + matchStatusText(index))).width(TIER_WIDTH)
+            new TextWidget<>(IKey.dynamic(() -> matchStatusText(index))).width(TIER_WIDTH)
                 .height(ROW_HEIGHT)
                 .left(TIER_X)
                 .top(0)
@@ -572,7 +572,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 case WAITING:
                     return "§f待命";
                 case IDLE:
-                    return "§f就绪";
+                    return "§f等料";
                 case NO_OUTPUT:
                     return "§6缺输出";
                 case OVERLOAD:
