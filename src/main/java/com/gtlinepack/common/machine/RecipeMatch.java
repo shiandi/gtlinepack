@@ -211,11 +211,8 @@ public final class RecipeMatch {
         int tierValue, List<ItemStack> provided) {
         java.util.List<RecipeMap<?>> hits = new java.util.ArrayList<>();
         long deadline = System.nanoTime() + 120_000_000L;
-        java.util.List<String> keys = new java.util.ArrayList<>(RecipeMap.ALL_RECIPE_MAPS.keySet());
-        java.util.Collections.sort(keys);
-        for (String key : keys) {
+        for (RecipeMap<?> m : machinePools(info, mte)) {
             if (System.nanoTime() > deadline) break;
-            RecipeMap<?> m = RecipeMap.ALL_RECIPE_MAPS.get(key);
             if (m == null) continue;
             for (GTRecipe recipe : m.getAllRecipes()) {
                 if (recipe == null || recipe.mHidden) continue;
@@ -242,6 +239,30 @@ public final class RecipeMatch {
             info != null
         ) for (RecipeMap<?> m : globalHits(info, mte, spec, tierValue, providedNonConsumed)) out.add(m.unlocalizedName);
         return new java.util.ArrayList<>(out);
+    }
+
+    /** 当前机器的全部配方池：主池 + 样板声明 + 反射 MTE 类里的 RecipeMap 字段（不含其他机器）。 */
+    public static java.util.List<RecipeMap<?>> machinePools(PatternInfo info, IMetaTileEntity mte) {
+        java.util.LinkedHashSet<RecipeMap<?>> set = new java.util.LinkedHashSet<>();
+        RecipeMap<?> own = ownMapOf(mte);
+        if (own != null) set.add(own);
+        if (info != null && info.recipeMapHint != null) {
+            RecipeMap<?> h = RecipeMap.ALL_RECIPE_MAPS.get(info.recipeMapHint);
+            if (h != null) set.add(h);
+        }
+        if (mte != null) {
+            for (Class<?> c = mte.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                    if (!RecipeMap.class.isAssignableFrom(f.getType())) continue;
+                    try {
+                        f.setAccessible(true);
+                        Object v = f.get(java.lang.reflect.Modifier.isStatic(f.getModifiers()) ? null : mte);
+                        if (v instanceof RecipeMap) set.add((RecipeMap<?>) v);
+                    } catch (Throwable ignored) {}
+                }
+            }
+        }
+        return new java.util.ArrayList<>(set);
     }
 
     /** 机器自身登记的配方池（不看样板）。 */
