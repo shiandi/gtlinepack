@@ -720,7 +720,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                         int ga = 0;
                         try {
                             for (FluidStack st2 : getStoredFluids()) {
-                                if (st2 != null && st2.getFluid() == in.getFluid()) ga += st2.amount;
+                                if (sameFluid(st2, in.getFluid())) ga += st2.amount;
                             }
                         } catch (Throwable ignored) {}
                         st.append("§8(缓存")
@@ -855,6 +855,14 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     }
 
     /** 流体消耗：GT 常规路径（输入仓，跨仓累计）→ 双输入仓累计兜底（跨槽拆取）。 */
+    /** 流体相等：identity 或注册名相同（兼容同名不同 Fluid 实例）。 */
+    private static boolean sameFluid(net.minecraftforge.fluids.FluidStack a, net.minecraftforge.fluids.Fluid b) {
+        if (a == null || a.getFluid() == null || b == null) return false;
+        return a.getFluid() == b || a.getFluid()
+            .getName()
+            .equals(b.getName());
+    }
+
     private boolean consumeInputFluid(FluidStack need, boolean simulate) {
         if (need == null || need.amount <= 0) return true;
         // ── 可用量合计：流体缓存仓 + GT 输入（getStoredFluids 含 ME 输入仓）+ 双输入仓 ──
@@ -865,7 +873,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         int gtAvail = 0;
         try {
             for (FluidStack st : getStoredFluids()) {
-                if (st != null && st.getFluid() == need.getFluid()) gtAvail += st.amount;
+                if (sameFluid(st, need.getFluid())) gtAvail += st.amount;
             }
         } catch (Throwable ignored) {}
         int dualAvail = 0;
@@ -877,7 +885,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                     .getFluidInputs();
                 if (fs == null) continue;
                 for (FluidStack f : fs) {
-                    if (f != null && f.getFluid() == need.getFluid()) dualAvail += f.amount;
+                    if (sameFluid(f, need.getFluid())) dualAvail += f.amount;
                 }
             }
         }
@@ -891,10 +899,21 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             remaining -= cache.drainFluid(need.getFluid(), remaining, true);
         }
         if (remaining > 0) {
-            FluidStack gtNeed = new FluidStack(need.getFluid(), remaining);
-            if (depleteInput(gtNeed, true)) {
-                depleteInput(gtNeed, false);
-                remaining = 0;
+            // 按注册名选罐、用该罐自身 Fluid 实例 drain（兼容同名不同实例）
+            for (MTEHatchInput hatch : mInputHatches) {
+                if (remaining <= 0) break;
+                if (hatch == null || !hatch.isValid()) continue;
+                FluidTankInfo[] infos = hatch.getTankInfo(ForgeDirection.UNKNOWN);
+                if (infos == null) continue;
+                for (FluidTankInfo info : infos) {
+                    if (remaining <= 0) break;
+                    if (info == null || info.fluid == null || info.fluid.amount <= 0) continue;
+                    if (!sameFluid(info.fluid, need.getFluid())) continue;
+                    int take = Math.min(remaining, info.fluid.amount);
+                    FluidStack drained = hatch
+                        .drain(ForgeDirection.UNKNOWN, new FluidStack(info.fluid.getFluid(), take), true);
+                    if (drained != null) remaining -= drained.amount;
+                }
             }
         }
         if (remaining > 0) {
@@ -1348,7 +1367,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         final MultiblockTooltipBuilder tt = new MultiblockTooltipBuilder();
         tt.addMachineType("Line Packager, GTLinePack")
             .addInfo("把整条产线打包进一个多方块结构。")
-            .addInfo("§7可放置物品/流体缓存仓存放中间产物（只出不进）。")
+            .addInfo("§b可放置物品/流体缓存仓存放中间产物（只出不进）。")
             .beginStructureBlock(5, 5, 5, false)
             .addController("Front center")
             .addCasingInfoMin(TIER_CASING_NAME[idx], 1, false)

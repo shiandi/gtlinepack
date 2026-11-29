@@ -281,7 +281,12 @@ public class MTEHatchLinePackCache extends MTEHatch {
         int total = 0;
         for (int i = 0; i < slotCount; i++) {
             FluidStack t = mStoredFluid[i];
-            if (t != null && t.getFluid() == fluid) total += t.amount;
+            if (
+                t != null && t.getFluid() != null
+                    && (t.getFluid() == fluid || t.getFluid()
+                        .getName()
+                        .equals(fluid.getName()))
+            ) total += t.amount;
         }
         return total;
     }
@@ -292,7 +297,12 @@ public class MTEHatchLinePackCache extends MTEHatch {
         int remaining = amount;
         for (int i = 0; i < slotCount && remaining > 0; i++) {
             FluidStack t = mStoredFluid[i];
-            if (t == null || t.getFluid() != fluid) continue;
+            if (
+                t == null || t.getFluid() == null
+                    || !(t.getFluid() == fluid || t.getFluid()
+                        .getName()
+                        .equals(fluid.getName()))
+            ) continue;
             int take = Math.min(remaining, t.amount);
             if (doDrain) {
                 t.amount -= take;
@@ -511,10 +521,11 @@ public class MTEHatchLinePackCache extends MTEHatch {
 
     @Override
     public String[] getDescription() {
-        return isFluid ? new String[] { "§b流体缓存仓 T" + cacheTier,
-            "§f" + slotCount + " 罐 × " + formatNumber(capacityPerSlot) + " mB", "§7只出不进：中间产物专用", "§7空桶/空单元在 GUI 直接接取" }
-            : new String[] { "§6物品缓存仓 T" + cacheTier, "§f" + slotCount + " 槽 × " + capacityPerSlot + "/格",
-                "§7只出不进：中间产物专用", "§7手动/管道取出" };
+        return isFluid
+            ? new String[] { "§b流体缓存仓 T" + cacheTier, "§f" + slotCount + " 罐 × " + formatNumber(capacityNow()) + " mB",
+                "§e只出不进：中间产物专用", "§f空桶/空单元右键方块接取，管道可抽" }
+            : new String[] { "§6物品缓存仓 T" + cacheTier, "§f" + slotCount + " 槽 × " + capacityNow() + "/格",
+                "§e只出不进：中间产物专用", "§f手动/管道取出" };
     }
 
     private static String formatNumber(long n) {

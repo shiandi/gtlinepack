@@ -262,7 +262,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                         .height(SLOT_SIZE)
                         .textAlign(Alignment.Center)));
         pageRow.child(
-            new TextWidget<>(IKey.dynamic(() -> "§f" + (machine.clientPage + 1) + "§8/§f" + pages)).width(24)
+            new TextWidget<>(IKey.dynamic(() -> "§f" + (machine.clientPage + 1) + "§f/§f" + pages)).width(24)
                 .height(SLOT_SIZE)
                 .textAlign(Alignment.Center));
         pageRow.child(
@@ -328,7 +328,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     return true;
                 })
                 .child(
-                    new TextWidget<>(IKey.dynamic(() -> machine.moduleEnabled[index] ? "§a运行中" : "§8已停用"))
+                    new TextWidget<>(IKey.dynamic(() -> machine.moduleEnabled[index] ? "§a运行中" : "§f已停用"))
                         .width(TIER_WIDTH)
                         .height(SLOT_SIZE)
                         .textAlign(Alignment.Center)));
@@ -392,7 +392,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             .tooltipDynamic(tooltip -> {
                 ItemStack shown = itemAt(module, input, position);
                 if (shown == null) {
-                    tooltip.addLine("§8空");
+                    tooltip.addLine("§f空");
                 } else {
                     tooltip.addFromItem(shown);
                 }
@@ -405,14 +405,14 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             .value(new NullableFluidValue(() -> fluidAt(module, input, position)))
             .fluidTooltip((tooltip, fluid) -> {
                 if (fluid == null) {
-                    tooltip.addLine("§8空");
+                    tooltip.addLine("§f空");
                     return;
                 }
                 tooltip.addLine("§b" + fluid.getLocalizedName());
-                tooltip.addLine("§7" + fluid.amount + " mB");
+                tooltip.addLine("§f" + fluid.amount + " mB");
                 if (fluid.getFluid() != null) {
                     tooltip.addLine(
-                        "§7温度: " + fluid.getFluid()
+                        "§f温度: " + fluid.getFluid()
                             .getTemperature(fluid) + "K");
                 }
             });
@@ -463,14 +463,14 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             tooltip.addLine("§c读取异常: " + t);
         }
         if (stack == null) {
-            tooltip.addLine("§8客户端: 空 (槽位" + machine.patternSlot(index) + ")");
+            tooltip.addLine("§f客户端: 空 (槽位" + machine.patternSlot(index) + ")");
             appendClientInvMap(tooltip);
             return;
         }
         tooltip.addLine(
-            "§7客户端: " + stack
+            "§f客户端: " + stack
                 .getDisplayName() + " meta:" + stack.getItemDamage() + " tag:" + (stack.hasTagCompound() ? "Y" : "N"));
-        tooltip.addLine("§7isEncoded: " + PatternInfo.isEncodedPattern(stack));
+        tooltip.addLine("§fisEncoded: " + PatternInfo.isEncodedPattern(stack));
         PatternInfo info = patternInfo(index);
         if (info == null) {
             tooltip.addLine("§c解码: 失败(null)");
@@ -483,13 +483,13 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     + info.itemOutputs.size()
                     + "/"
                     + info.fluidOutputs.size());
-            tooltip.addLine("§7map提示: " + (info.recipeMapHint == null ? "无" : info.recipeMapHint));
+            tooltip.addLine("§fmap提示: " + (info.recipeMapHint == null ? "无" : info.recipeMapHint));
         }
     }
 
     /** 临时诊断：客户端视角的全部 32 格内容（定位索引错位/同步缺口）。 */
     private void appendClientInvMap(RichTooltip tooltip) {
-        StringBuilder map = new StringBuilder("§8全栏:");
+        StringBuilder map = new StringBuilder("§f全栏:");
         int len = 32;
         try {
             len = machine.getSizeInventory();
@@ -567,15 +567,15 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 case NO_POWER:
                     return "§6缺电";
                 case WAITING:
-                    return "§7待命";
+                    return "§f待命";
                 case IDLE:
                     return "§a✓";
                 case DISABLED:
-                    return "§8停";
+                    return "§f停";
                 case MISMATCH:
                     return "§c✗";
                 case NO_RECIPE:
-                    return "§7-";
+                    return "§f-";
                 default:
                     return "";
             }
@@ -590,7 +590,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private void appendDiagTooltip(RichTooltip tooltip, int index) {
         String diag = pushedDiag[index];
         if (diag == null || diag.isEmpty()) {
-            tooltip.addLine("§8(诊断待同步，稍候)");
+            tooltip.addLine("§f(诊断待同步，稍候)");
             return;
         }
         for (String line : diag.split("\n")) {
@@ -607,15 +607,15 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         if (machineStack != null) {
             MachineRecognition.Result result = MachineRecognition.validate(machineStack);
             if (result.ok()) {
-                tooltip.addLine("§f" + result.machineName + " §7机器等级 " + result.tierName());
-                if (result.tier < 0) tooltip.addLine("§7多方块：等级由打包机控制器的能源仓决定");
+                tooltip.addLine("§f" + result.machineName + " §f机器等级 " + result.tierName());
+                if (result.tier < 0) tooltip.addLine("§f多方块：等级由打包机控制器的能源仓决定");
             } else {
                 tooltip.addLine("§c" + result.reason());
             }
         }
         ItemStack patternStack = machine.getStackInSlot(machine.patternSlot(module));
         if (patternStack == null) {
-            tooltip.addLine("§8样板槽为空");
+            tooltip.addLine("§f样板槽为空");
             return;
         }
         RecipeMatch match = recipeMatch(module);
@@ -636,27 +636,27 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             case TIER_TOO_HIGH:
                 tooltip.addLine("§c配方电压超过机器等级（机器等级不够）");
                 if (match.recipe != null) {
-                    tooltip.addLine("§7配方需要 §e" + match.tierName() + " §7(§f" + match.recipe.mEUt + " EU/t§7)");
+                    tooltip.addLine("§f配方需要 §e" + match.tierName() + " §f(§f" + match.recipe.mEUt + " EU/t§f)");
                 }
                 return;
             case OK:
                 tooltip.addLine("§a配方：§f" + match.recipeName);
                 tooltip.addLine(
-                    "§7电压：§e" + match
-                        .tierName() + " §7(§f" + match.recipe.mEUt + " EU/t§7)  耗时：§f" + match.recipe.mDuration + "t");
+                    "§f电压：§e" + match
+                        .tierName() + " §f(§f" + match.recipe.mEUt + " EU/t§f)  耗时：§f" + match.recipe.mDuration + "t");
                 if (match.recipe.mSpecialValue != 0) {
-                    tooltip.addLine("§7特殊值：§f" + match.recipe.mSpecialValue);
+                    tooltip.addLine("§f特殊值：§f" + match.recipe.mSpecialValue);
                 }
                 ItemStack aux = machine.getStackInSlot(machine.auxSlot(module));
                 if (aux != null) {
-                    tooltip.addLine("§7辅助（不消耗）：§f" + aux.getDisplayName());
+                    tooltip.addLine("§f辅助（不消耗）：§f" + aux.getDisplayName());
                 } else {
-                    tooltip.addLine("§8辅助槽为空（放模具/电路可精确匹配）");
+                    tooltip.addLine("§f辅助槽为空（放模具/电路可精确匹配）");
                 }
                 int circuit = machine.moduleCircuit[module];
-                tooltip.addLine("§7电路配置：§f" + (circuit <= 0 ? "自动" : String.valueOf(circuit)));
+                tooltip.addLine("§f电路配置：§f" + (circuit <= 0 ? "自动" : String.valueOf(circuit)));
                 if (!match.exactMatch) {
-                    tooltip.addLine("§7（样板未含不消耗输入，按消耗物品匹配）");
+                    tooltip.addLine("§f（样板未含不消耗输入，按消耗物品匹配）");
                     if (match.candidateCount > 1) {
                         tooltip.addLine("§e候选配方 " + match.candidateCount + " 条，已取第一条（建议在样板里带上电路）");
                     }
@@ -820,7 +820,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
 
     private String tierText(int index) {
         ItemStack stack = viewMachine(index);
-        if (stack == null) return "§8-";
+        if (stack == null) return "§f-";
         if (cachedMachineStack[index] == stack) return cachedTierText[index];
         MachineRecognition.Result result = MachineRecognition.validate(stack);
         String text;

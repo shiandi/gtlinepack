@@ -6,8 +6,8 @@ import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.value.sync.FluidSlotSyncHandler;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.widget.ParentWidget;
+import com.cleanroommc.modularui.widgets.FluidDisplayWidget;
 import com.cleanroommc.modularui.widgets.layout.Grid;
-import com.cleanroommc.modularui.widgets.slot.FluidSlot;
 import com.cleanroommc.modularui.widgets.slot.ItemSlot;
 import com.cleanroommc.modularui.widgets.slot.ModularSlot;
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackCache;
@@ -49,8 +49,10 @@ public class LinePackCacheGui extends MTEHatchBaseGui<MTEHatchLinePackCache> {
                     .gridOfWidthHeight(
                         cols,
                         rows,
-                        ($x, $y, index) -> index < n
-                            ? new FluidSlot().syncHandler(new FluidSlotSyncHandler(machine.getFluidTanks()[index]))
+                        ($x, $y, index) -> index < n ? new FluidDisplayWidget().size(18, 18)
+                            .displayAmount(true)
+                            .capacity(machine.capacityNow())
+                            .value(new FluidSlotSyncHandler(machine.getFluidTanks()[index]))
                             : new com.cleanroommc.modularui.widget.ParentWidget<>())
                     .center());
         } else {
@@ -77,8 +79,7 @@ public class LinePackCacheGui extends MTEHatchBaseGui<MTEHatchLinePackCache> {
                         + n
                         + " 槽 × "
                         + machine.capacityPerSlot
-                        + (machine.isFluid ? " mB" : " /格")
-                        + " §7只出不进")).left(0)
+                        + (machine.isFluid ? " mB" : " /格"))).left(0)
                             .top(0)
                             .textAlign(Alignment.TopLeft));
         return content;
