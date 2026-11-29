@@ -168,7 +168,7 @@ public final class LineModule {
         return list;
     }
 
-    /** 按电压档计算超频/并行/耗电。单方块原版超频；多方块完美超频 + 自定义并行。 */
+    /** 按电压档计算超频/并行/耗电。全部完美（无损）超频；并行仅多方块，随主机档钳制。 */
     public void computePower(long controllerVoltage, int capTier, int hostParallelCap) {
         if (state == State.DISABLED || !matchOk()) {
             euPerTick = 0;

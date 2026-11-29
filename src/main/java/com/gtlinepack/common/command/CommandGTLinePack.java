@@ -67,28 +67,30 @@ public class CommandGTLinePack extends CommandBase {
         int px = MathHelper.floor_double(player.posX);
         int py = MathHelper.floor_double(player.posY);
         int pz = MathHelper.floor_double(player.posZ);
-        MTEHatchLinePackBus best = null;
-        double bestDist = Double.MAX_VALUE;
         int r = 8;
+        java.util.List<MTEHatchLinePackBus> buses = new java.util.ArrayList<>();
+        java.util.Map<MTEHatchLinePackBus, Double> dist = new java.util.HashMap<>();
         for (int dx = -r; dx <= r; dx++) {
             for (int dy = -r; dy <= r; dy++) {
                 for (int dz = -r; dz <= r; dz++) {
                     net.minecraft.tileentity.TileEntity te = player.worldObj.getTileEntity(px + dx, py + dy, pz + dz);
                     if (!(te instanceof gregtech.api.interfaces.tileentity.IGregTechTileEntity gt)) continue;
                     if (!(gt.getMetaTileEntity() instanceof MTEHatchLinePackBus bus)) continue;
-                    double d = dx * dx + dy * dy + dz * dz;
-                    if (d < bestDist) {
-                        bestDist = d;
-                        best = bus;
+                    double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                    if (!dist.containsKey(bus)) {
+                        buses.add(bus);
+                        dist.put(bus, d);
                     }
                 }
             }
         }
-        if (best == null) {
-            player.addChatMessage(new ChatComponentText("§c附近 8 格内没有模块仓"));
+        if (buses.isEmpty()) {
+            player.addChatMessage(new ChatComponentText("§c附近 8 格内没有模块仓/高级仓"));
             return;
         }
-        // 附近若有控制器，附带流体侧诊断
+        buses.sort(java.util.Comparator.comparingDouble(dist::get));
+        // 附近若有控制器，附带流体侧诊断（每个主机一次）
+        java.util.Set<MTELinePackUnit> seenUnits = new java.util.HashSet<>();
         for (int dx = -r; dx <= r; dx++) {
             for (int dy = -r; dy <= r; dy++) {
                 for (int dz = -r; dz <= r; dz++) {
@@ -96,54 +98,72 @@ public class CommandGTLinePack extends CommandBase {
                     if (
                         te instanceof gregtech.api.interfaces.tileentity.IGregTechTileEntity gt
                             && gt.getMetaTileEntity() instanceof MTELinePackUnit unit
+                            && seenUnits.add(unit)
                     ) {
                         unit.debugDumpFluid(player);
                     }
                 }
             }
         }
-        player.addChatMessage(
-            new ChatComponentText("§e[GTLP dump] 服务端仓内容 @ dist=" + bestDist + " invLen=" + best.getSizeInventory()));
-        for (int row = 0; row < best.moduleCount; row++) {
-            StringBuilder sb = new StringBuilder("§7行" + (row + 1) + " §f机器:");
-            ItemStack m = best.getStackInSlot(best.moduleSlot(row));
-            sb.append(m == null ? "无" : (m.getUnlocalizedName() + "@" + m.getItemDamage()));
-            sb.append(" §f样板:");
-            ItemStack p = best.getStackInSlot(best.patternSlot(row));
-            if (p == null) {
-                sb.append("无");
-            } else {
-                sb.append(p.getUnlocalizedName())
-                    .append("@")
-                    .append(p.getItemDamage())
-                    .append(" tag:")
-                    .append(p.hasTagCompound() ? "Y" : "N")
-                    .append(" enc:")
-                    .append(PatternInfo.isEncodedPattern(p) ? "Y" : "N");
-                PatternInfo info = PatternInfo.decode(
-                    p,
-                    best.getBaseMetaTileEntity()
-                        .getWorld());
-                sb.append(
-                    info == null ? " 解码:X"
-                        : (" 解码:OK i" + info.itemInputs.size()
-                            + "f"
-                            + info.fluidInputs.size()
-                            + "/o"
-                            + info.itemOutputs.size()
-                            + "f"
-                            + info.fluidOutputs.size()
-                            + " map="
-                            + (info.recipeMapHint == null ? "-" : info.recipeMapHint)));
+        player.addChatMessage(new ChatComponentText("§e[GTLP dump] 共 " + buses.size() + " 个仓"));
+        int idx = 0;
+        for (MTEHatchLinePackBus best : buses) {
+            idx++;
+            boolean adv = best instanceof MTEHatchLinePackAdvBus;
+            player.addChatMessage(
+                new ChatComponentText(
+                    "§b[仓" + idx
+                        + "] "
+                        + (adv ? "高级" : "模块")
+                        + " T"
+                        + best.busTier
+                        + " hosted="
+                        + best.isHosted()
+                        + " dist="
+                        + String.format("%.1f", dist.get(best))
+                        + " invLen="
+                        + best.getSizeInventory()));
+            for (int row = 0; row < best.moduleCount; row++) {
+                StringBuilder sb = new StringBuilder("§7行" + (row + 1) + " §f机器:");
+                ItemStack m = best.getStackInSlot(best.moduleSlot(row));
+                sb.append(m == null ? "无" : (m.getUnlocalizedName() + "@" + m.getItemDamage()));
+                sb.append(" §f样板:");
+                ItemStack p = best.getStackInSlot(best.patternSlot(row));
+                if (p == null) {
+                    sb.append("无");
+                } else {
+                    sb.append(p.getUnlocalizedName())
+                        .append("@")
+                        .append(p.getItemDamage())
+                        .append(" enc:")
+                        .append(PatternInfo.isEncodedPattern(p) ? "Y" : "N");
+                    PatternInfo info = PatternInfo.decode(
+                        p,
+                        best.getBaseMetaTileEntity()
+                            .getWorld());
+                    sb.append(
+                        info == null ? " 解码:X"
+                            : (" 解码:OK i" + info.itemInputs.size()
+                                + "f"
+                                + info.fluidInputs.size()
+                                + "/o"
+                                + info.itemOutputs.size()
+                                + "f"
+                                + info.fluidOutputs.size()
+                                + " map="
+                                + (info.recipeMapHint == null ? "-" : info.recipeMapHint)));
+                }
+                sb.append(" §f辅助:");
+                ItemStack a = best.getStackInSlot(best.auxSlot(row));
+                sb.append(a == null ? "无" : (a.getUnlocalizedName() + "@" + a.getItemDamage() + "x" + a.stackSize));
+                sb.append(" §7电路=")
+                    .append(best.moduleCircuit[row]);
+                sb.append(" 池=")
+                    .append(best.modulePool[row] == null ? "自" : best.modulePool[row]);
+                sb.append(" 启用=")
+                    .append(best.moduleEnabled[row] ? "Y" : "N");
+                player.addChatMessage(new ChatComponentText(sb.toString()));
             }
-            sb.append(" §f辅助:");
-            ItemStack a = best.getStackInSlot(best.auxSlot(row));
-            sb.append(a == null ? "无" : (a.getUnlocalizedName() + "@" + a.getItemDamage() + "x" + a.stackSize));
-            sb.append(" §7电路=")
-                .append(best.moduleCircuit[row]);
-            sb.append(" 启用=")
-                .append(best.moduleEnabled[row] ? "Y" : "N");
-            player.addChatMessage(new ChatComponentText(sb.toString()));
         }
     }
 

@@ -1100,6 +1100,11 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         mod.state = LineModule.State.RUNNING;
         mod.progress++;
         if (mod.progress < mod.duration) return true;
+        // 暂存满 → 推迟完成（不丢弃产物），等 flush 腾出空间
+        if (mod.holdItems.size() >= 128 || mod.holdFluids.size() >= 32) {
+            mod.state = LineModule.State.WAITING;
+            return true;
+        }
         // 完成：产物入 hold（下一 tick 路由）
         gregtech.api.util.GTRecipe r = mod.match.recipe;
         int n = Math.max(1, mod.activeParallel);
@@ -1121,11 +1126,6 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                 }
             }
         }
-        if (mod.holdItems.size() > 128) mod.holdItems.subList(128, mod.holdItems.size())
-            .clear();
-        if (mod.holdFluids.size() > 32) mod.holdFluids.subList(32, mod.holdFluids.size())
-            .clear();
-
         mod.stop();
         mod.state = LineModule.State.IDLE;
         return false;
@@ -1314,7 +1314,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         mod.running = true;
         mod.progress = 0;
         if (mod.duration <= 0) mod.duration = Math.max(1, r.mDuration);
-        if (mod.euPerTick <= 0) mod.euPerTick = Math.max(0, r.mEUt);
+        if (mod.euPerTick <= 0) mod.euPerTick = Math.max(0, r.mEUt) * n;
         mod.state = LineModule.State.RUNNING;
         currentDraw += mod.euPerTick;
         return true;

@@ -120,10 +120,11 @@ public final class RecipeMatch {
         // ③再考虑手动池覆盖 → 都没有=无法解析。全局反查已删除（不允许"读全配方"）。
         RecipeMap<?> machineMap2 = ownMapOf(mte);
         RecipeMap<?> map;
-        if (machineMap2 != null) map = machineMap2;
+        if (machineMap2 != null) map = machineMap2; // ① 机器自己的池，最大
+        else if (poolOverride != null && !poolOverride.isEmpty() && RecipeMap.ALL_RECIPE_MAPS.containsKey(poolOverride))
+            map = RecipeMap.ALL_RECIPE_MAPS.get(poolOverride); // ② 手动锁池
         else if (info.recipeMapHint != null && RecipeMap.ALL_RECIPE_MAPS.containsKey(info.recipeMapHint))
-            map = RecipeMap.ALL_RECIPE_MAPS.get(info.recipeMapHint);
-        else if (poolOverride != null && !poolOverride.isEmpty()) map = RecipeMap.ALL_RECIPE_MAPS.get(poolOverride);
+            map = RecipeMap.ALL_RECIPE_MAPS.get(info.recipeMapHint); // ③ 样板声明
         else map = null;
         if (map == null) return new RecipeMatch(Status.NO_MAP, null, info.recipeMapHint);
 
@@ -207,29 +208,6 @@ public final class RecipeMatch {
             out.add(info.recipeMapHint);
         }
         return out;
-    }
-
-    /** 全池反查：唯一命中即采用（严格优先，其次宽松），时间预算保护客户端也安全。 */
-    private static RecipeMatch globalProbe(PatternInfo info, SpecialMachine spec, int tierValue,
-        List<ItemStack> providedNonConsumed) {
-        long deadline = System.nanoTime() + 120_000_000L;
-        java.util.List<String> keys = new java.util.ArrayList<>(RecipeMap.ALL_RECIPE_MAPS.keySet());
-        java.util.Collections.sort(keys);
-        for (boolean strict : new boolean[] { true, false }) {
-            for (String key : keys) {
-                RecipeMap<?> m = RecipeMap.ALL_RECIPE_MAPS.get(key);
-                if (m == null) continue;
-                for (GTRecipe recipe : m.getAllRecipes()) {
-                    if (recipe == null || recipe.mHidden) continue;
-                    if ((recipe.mEUt & 0x3F) == 0 && System.nanoTime() > deadline) return null;
-                    if (spec.mode != SpecialMachine.Mode.NONE && !spec.recipeAllowed(recipe, tierValue)) continue;
-                    if (inputsMatch(recipe, info, !strict, providedNonConsumed) && outputsMatch(recipe, info)) {
-                        return new RecipeMatch(Status.OK, recipe, m.unlocalizedName, strict, 1);
-                    }
-                }
-            }
-        }
-        return null;
     }
 
     /** 机器自身登记的配方池（不看样板）。 */
