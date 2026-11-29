@@ -12,6 +12,7 @@ import net.minecraft.util.MathHelper;
 
 import com.gtlinepack.common.machine.MTELinePackUnit;
 import com.gtlinepack.common.machine.PatternInfo;
+import com.gtlinepack.common.machine.hatches.MTEHatchLinePackAdvBus;
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
 
 import gregtech.api.GregTechAPI;
@@ -152,6 +153,7 @@ public class CommandGTLinePack extends CommandBase {
             sender.addChatMessage(new ChatComponentText("GTLinePack 用法：" + getCommandUsage(sender)));
             return;
         }
+        if ("busdiag".equals(args[0])) args = new String[] { "give", "busdiag" };
         if ("dump".equals(args[0])) {
             dumpNearestBus(sender);
             return;
@@ -171,6 +173,54 @@ public class CommandGTLinePack extends CommandBase {
             }
             int advTier = 0;
             if (sub.matches("adv[123]")) advTier = sub.charAt(3) - '0';
+            if (sub.equals("busdiag")) {
+                net.minecraft.entity.player.EntityPlayerMP pl = player;
+                net.minecraft.world.World w = pl.getEntityWorld();
+                int bx = MathHelper.floor_double(pl.posX), by = MathHelper.floor_double(pl.posY),
+                    bz = MathHelper.floor_double(pl.posZ);
+                MTEHatchLinePackBus bus = null;
+                outer: for (int dx = -3; dx <= 3; dx++)
+                    for (int dy = -3; dy <= 3; dy++) for (int dz = -3; dz <= 3; dz++) {
+                        net.minecraft.tileentity.TileEntity t = w.getTileEntity(bx + dx, by + dy, bz + dz);
+                        if (
+                            t instanceof gregtech.api.interfaces.tileentity.IGregTechTileEntity gte
+                                && gte.getMetaTileEntity() instanceof MTEHatchLinePackBus hb
+                        ) {
+                            bus = hb;
+                            break outer;
+                        }
+                    }
+                if (bus == null) {
+                    pl.addChatMessage(new ChatComponentText("§c[GTLP busdiag] 附近3格没有模块仓/高级仓"));
+                    return;
+                }
+                pl.addChatMessage(
+                    new ChatComponentText(
+                        "§e[GTLP busdiag] " + (bus instanceof MTEHatchLinePackAdvBus ? "高级仓" : "模块仓")
+                            + " T"
+                            + bus.busTier
+                            + " hosted="
+                            + bus.isHosted()
+                            + " rows="
+                            + bus.moduleCount
+                            + " inv="
+                            + bus.getInventorySize()));
+                StringBuilder ps = new StringBuilder("§7池:");
+                StringBuilder rs = new StringBuilder("§7态:");
+                for (int i = 0; i < bus.moduleCount; i++) {
+                    ps.append(' ')
+                        .append(i + 1)
+                        .append(':')
+                        .append(bus.modulePool[i] == null ? "自" : bus.modulePool[i]);
+                    rs.append(' ')
+                        .append(i + 1)
+                        .append(':')
+                        .append(bus.clientRuntimeState[i]);
+                }
+                pl.addChatMessage(new ChatComponentText(ps.toString()));
+                pl.addChatMessage(new ChatComponentText(rs.toString()));
+                return;
+            }
             boolean bus = busTier >= 1 && busTier <= 3;
             int id = advTier > 0 ? com.gtlinepack.common.machine.hatches.MTEHatchLinePackAdvBus.assignedIds[advTier - 1]
                 : cacheKind >= 0

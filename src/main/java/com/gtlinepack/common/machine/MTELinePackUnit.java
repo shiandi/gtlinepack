@@ -354,6 +354,16 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     }
 
     /** 把模块状态写进各仓的显示字段（GUI 经同步值拉取）。 */
+    private long worldTick() {
+        try {
+            return getBaseMetaTileEntity() == null || getBaseMetaTileEntity().getWorld() == null ? 0
+                : getBaseMetaTileEntity().getWorld()
+                    .getTotalWorldTime();
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
     private void updatePowerInfo() {
         maxVoltage = getMaxInputVoltage();
         maxAmps = getMaxInputAmps();
@@ -370,6 +380,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             bus.busPowerCurrent = 0;
             bus.clientVoltageCap = voltageCapTier;
             bus.clientParallelCap = parCap;
+            bus.lastHostBeat = worldTick();
         }
         long draw = 0;
         // 高级仓最大耗电 = 每台机器"最贵配方"之和（一机只跑一条），普通仓 = 全部配方之和
