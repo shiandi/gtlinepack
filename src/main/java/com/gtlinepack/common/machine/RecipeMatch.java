@@ -32,6 +32,8 @@ public final class RecipeMatch {
         WAITING_CIRCUIT,
         /** 指定了电路号但没有配方匹配该电路。 */
         CIRCUIT_MISMATCH,
+        /** 自动模式多个池命中，需手动选池。 */
+        POOL_CONFLICT,
         /** 特殊机器需要在档位槽放入线圈/管道方块。 */
         NO_TIER,
         OK
@@ -116,28 +118,49 @@ public final class RecipeMatch {
         if (info == null) return new RecipeMatch(Status.NO_PATTERN, null, null);
         final SpecialMachine spec = special == null ? SpecialMachine.NONE : special;
         if (spec.mode != SpecialMachine.Mode.NONE && tierValue < 0) return new RecipeMatch(Status.NO_TIER, null, null);
-        // 定稿流程：①先读主机（单/多方块）自己的配方池 → ②无静态池才认样板声明的池 →
-        // ③再考虑手动池覆盖 → 都没有=无法解析。全局反查已删除（不允许"读全配方"）。
-        RecipeMap<?> machineMap2 = ownMapOf(mte);
-        RecipeMap<?> map;
-        // ① 手动选池优先（候选本就来自机器域，用户显式选择应生效，覆盖多主池机器的主池）
-        if (poolOverride != null && !poolOverride.isEmpty() && RecipeMap.ALL_RECIPE_MAPS.containsKey(poolOverride))
-            map = RecipeMap.ALL_RECIPE_MAPS.get(poolOverride);
-        else if (machineMap2 != null) map = machineMap2; // ② 默认=机器自己的池
-        else if (info.recipeMapHint != null && RecipeMap.ALL_RECIPE_MAPS.containsKey(info.recipeMapHint))
-            map = RecipeMap.ALL_RECIPE_MAPS.get(info.recipeMapHint); // ③ 样板声明
-        else map = null;
-        if (map == null) return new RecipeMatch(Status.NO_MAP, null, info.recipeMapHint);
+        // ① 手动选池优先
+        if (poolOverride != null && !poolOverride.isEmpty()) {
+            RecipeMap<?> om = RecipeMap.ALL_RECIPE_MAPS.get(poolOverride);
+            return om == null ? new RecipeMatch(Status.NO_MAP, null, poolOverride)
+                : matchInMap(info, mte, om, circuitNumber, providedNonConsumed, spec, tierValue);
+        }
+        // ② 机器主池
+        RecipeMap<?> own = ownMapOf(mte);
+        RecipeMatch ownRes = own == null ? null
+            : matchInMap(info, mte, own, circuitNumber, providedNonConsumed, spec, tierValue);
+        if (ownRes != null && ownRes.status == Status.OK) return ownRes;
+        // ③ 样板声明池
+        if (
+            info.recipeMapHint != null && RecipeMap.ALL_RECIPE_MAPS.containsKey(info.recipeMapHint)
+                && (own == null || !own.unlocalizedName.equals(info.recipeMapHint))
+        ) {
+            RecipeMatch hr = matchInMap(
+                info,
+                mte,
+                RecipeMap.ALL_RECIPE_MAPS.get(info.recipeMapHint),
+                circuitNumber,
+                providedNonConsumed,
+                spec,
+                tierValue);
+            if (hr.status == Status.OK) return hr;
+        }
+        // ④ 自动：遍历全部池收集命中；唯一→采用，多个→冲突需手动
+        java.util.List<RecipeMap<?>> hits = globalHits(info, mte, spec, tierValue, providedNonConsumed);
+        if (hits.size() == 1)
+            return matchInMap(info, mte, hits.get(0), circuitNumber, providedNonConsumed, spec, tierValue);
+        if (hits.size() > 1) return new RecipeMatch(Status.POOL_CONFLICT, null, null);
+        return ownRes != null ? ownRes : new RecipeMatch(Status.NO_MAP, null, info.recipeMapHint);
+    }
 
-        // 机器类型一致性：单方块机器的配方池必须与解析出的配方池一致
+    /** 单池内匹配（电压门+严格+宽松+电路规则）。 */
+    private static RecipeMatch matchInMap(PatternInfo info, IMetaTileEntity mte, RecipeMap<?> map, int circuitNumber,
+        List<ItemStack> providedNonConsumed, SpecialMachine spec, int tierValue) {
         if (mte instanceof MTEBasicMachine basic) {
             RecipeMap<?> machineMap = basic.getRecipeMap();
             if (machineMap != null && !machineMap.unlocalizedName.equals(map.unlocalizedName)) {
                 return new RecipeMatch(Status.MAP_MISMATCH, null, map.unlocalizedName);
             }
         }
-
-        // 1) 严格匹配：样板包含配方里所有不消耗输入（单方块先过电压门）
         for (GTRecipe recipe : map.getAllRecipes()) {
             if (recipe == null || recipe.mHidden) continue;
             if (!voltageOk(mte, recipe)) continue;
@@ -146,15 +169,12 @@ public final class RecipeMatch {
                     && spec.recipeAllowed(recipe, tierValue)
             ) {
                 if (mte instanceof MTEBasicMachine basic) {
-                    byte tier = GTUtility.getTier(recipe.mEUt);
-                    if (tier > basic.mTier) {
+                    if (GTUtility.getTier(recipe.mEUt) > basic.mTier)
                         return new RecipeMatch(Status.TIER_TOO_HIGH, recipe, map.unlocalizedName);
-                    }
                 }
                 return new RecipeMatch(Status.OK, recipe, map.unlocalizedName, true, 1);
             }
         }
-        // 2) 宽松匹配：样板没带不消耗输入（电路/模具），仅按消耗物品 + 输出匹配
         java.util.List<GTRecipe> relaxed = new java.util.ArrayList<>();
         for (GTRecipe recipe : map.getAllRecipes()) {
             if (recipe == null || recipe.mHidden) continue;
@@ -162,53 +182,66 @@ public final class RecipeMatch {
             if (
                 inputsMatch(recipe, info, true, providedNonConsumed) && outputsMatch(recipe, info)
                     && spec.recipeAllowed(recipe, tierValue)
-            ) {
-                relaxed.add(recipe);
-            }
+            ) relaxed.add(recipe);
         }
         if (relaxed.isEmpty()) return new RecipeMatch(Status.NO_MATCH, null, map.unlocalizedName);
-        // 电路规则（不做兜底）：指定电路号必须精确匹配；未指定则只接受"完全不需要电路"的配方
         GTRecipe chosen = null;
         if (circuitNumber > 0) {
-            for (GTRecipe candidate : relaxed) {
-                if (circuitMatches(candidate, circuitNumber)) {
-                    chosen = candidate;
-                    break;
-                }
+            for (GTRecipe c : relaxed) if (circuitMatches(c, circuitNumber)) {
+                chosen = c;
+                break;
             }
             if (chosen == null) return new RecipeMatch(Status.CIRCUIT_MISMATCH, null, map.unlocalizedName);
         } else {
-            for (GTRecipe candidate : relaxed) {
-                if (!requiresCircuit(candidate)) {
-                    chosen = candidate;
-                    break;
-                }
+            for (GTRecipe c : relaxed) if (!requiresCircuit(c)) {
+                chosen = c;
+                break;
             }
             if (chosen == null) return new RecipeMatch(Status.WAITING_CIRCUIT, null, map.unlocalizedName);
         }
         if (mte instanceof MTEBasicMachine basic) {
-            byte tier = GTUtility.getTier(chosen.mEUt);
-            if (tier > basic.mTier) {
+            if (GTUtility.getTier(chosen.mEUt) > basic.mTier)
                 return new RecipeMatch(Status.TIER_TOO_HIGH, chosen, map.unlocalizedName);
-            }
         }
         return new RecipeMatch(Status.OK, chosen, map.unlocalizedName, false, relaxed.size());
     }
 
-    /** 候选池（机器域）：自身静态池 + 样板声明池；不再全表扫描。 */
+    /** 自动模式：扫描全部池，返回样板（宽松）命中的池列表，120ms 预算。 */
+    private static java.util.List<RecipeMap<?>> globalHits(PatternInfo info, IMetaTileEntity mte, SpecialMachine spec,
+        int tierValue, List<ItemStack> provided) {
+        java.util.List<RecipeMap<?>> hits = new java.util.ArrayList<>();
+        long deadline = System.nanoTime() + 120_000_000L;
+        java.util.List<String> keys = new java.util.ArrayList<>(RecipeMap.ALL_RECIPE_MAPS.keySet());
+        java.util.Collections.sort(keys);
+        for (String key : keys) {
+            if (System.nanoTime() > deadline) break;
+            RecipeMap<?> m = RecipeMap.ALL_RECIPE_MAPS.get(key);
+            if (m == null) continue;
+            for (GTRecipe recipe : m.getAllRecipes()) {
+                if (recipe == null || recipe.mHidden) continue;
+                if (!voltageOk(mte, recipe)) continue;
+                if (spec.mode != SpecialMachine.Mode.NONE && !spec.recipeAllowed(recipe, tierValue)) continue;
+                if (inputsMatch(recipe, info, true, provided) && outputsMatch(recipe, info)) {
+                    hits.add(m);
+                    break;
+                }
+            }
+        }
+        return hits;
+    }
+
+    /** 候选池：机器主池 + 样板声明 + 自动扫描命中（冲突时供手动选择）。 */
     public static java.util.List<String> poolCandidates(PatternInfo info, IMetaTileEntity mte,
         List<ItemStack> providedNonConsumed, SpecialMachine spec, int tierValue) {
-        java.util.List<String> out = new java.util.ArrayList<>();
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
         RecipeMap<?> own = ownMapOf(mte);
         if (own != null) out.add(own.unlocalizedName);
-        if (
-            info != null && info.recipeMapHint != null
-                && RecipeMap.ALL_RECIPE_MAPS.containsKey(info.recipeMapHint)
-                && (own == null || !own.unlocalizedName.equals(info.recipeMapHint))
-        ) {
+        if (info != null && info.recipeMapHint != null && RecipeMap.ALL_RECIPE_MAPS.containsKey(info.recipeMapHint))
             out.add(info.recipeMapHint);
-        }
-        return out;
+        if (
+            info != null
+        ) for (RecipeMap<?> m : globalHits(info, mte, spec, tierValue, providedNonConsumed)) out.add(m.unlocalizedName);
+        return new java.util.ArrayList<>(out);
     }
 
     /** 机器自身登记的配方池（不看样板）。 */

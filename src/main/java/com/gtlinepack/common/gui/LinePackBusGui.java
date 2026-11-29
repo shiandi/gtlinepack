@@ -614,6 +614,8 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     return "§f停";
                 case MISMATCH:
                     return "§c✗";
+                case POOL_CONFLICT:
+                    return "§6冲突";
                 case NO_RECIPE:
                     return "§f-";
                 default:
