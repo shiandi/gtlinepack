@@ -169,6 +169,7 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
             int idx = c.indexOf(cur);
             next = (idx < 0 || idx + 1 >= c.size()) ? null : c.get(idx + 1);
         }
+        machine.modulePool[line] = next; // 本地立即生效，悬停提示即时刷新
         if (poolSync[line] != null) poolSync[line].setValue(next == null ? "" : next);
         poolOptions[line] = null;
     }

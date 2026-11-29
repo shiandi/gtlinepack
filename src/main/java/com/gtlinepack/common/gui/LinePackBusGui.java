@@ -68,6 +68,8 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private final int[] cachedCircuitForMatch = new int[MTEHatchLinePackBus.MAX_MODULES];
     private final ItemStack[] cachedAuxForMatch = new ItemStack[MTEHatchLinePackBus.MAX_MODULES];
     private final ItemStack[] cachedMachineForMatch = new ItemStack[MTEHatchLinePackBus.MAX_MODULES];
+    private final String[] cachedPoolForMatch = new String[MTEHatchLinePackBus.MAX_MODULES];
+    private final ItemStack[] cachedTierForMatch = new ItemStack[MTEHatchLinePackBus.MAX_MODULES];
     private final CircuitSlotHandler circuitHandler;
     private final IntSyncValue[] enabledSync = new IntSyncValue[MTEHatchLinePackBus.MAX_MODULES];
     private final StringSyncValue[] poolSync = new StringSyncValue[MTEHatchLinePackBus.MAX_MODULES];
@@ -555,26 +557,34 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             return null;
         }
         ItemStack auxNow = machine.getStackInSlot(machine.auxSlot(module));
+        ItemStack machineStack = machine.getStackInSlot(machine.moduleSlot(module));
+        ItemStack tierNow = machine.getStackInSlot(machine.tierSlot(module));
+        String poolNow = machine.modulePool[module];
         if (
             cachedMatchBase[module] == info && cachedCircuitForMatch[module] == machine.moduleCircuit[module]
                 && cachedAuxForMatch[module] == auxNow
+                && cachedMachineForMatch[module] == machineStack
+                && cachedTierForMatch[module] == tierNow
+                && java.util.Objects.equals(cachedPoolForMatch[module], poolNow)
         ) {
             return cachedMatch[module];
         }
-        ItemStack machineStack = machine.getStackInSlot(machine.moduleSlot(module));
         gregtech.api.interfaces.metatileentity.IMetaTileEntity mte = null;
         try {
-            if (machineStack != null) {
-                mte = MachineRecognition.resolve(machineStack);
-            }
+            if (machineStack != null) mte = MachineRecognition.resolve(machineStack);
         } catch (Throwable ignored) {}
         cachedMatchBase[module] = info;
         cachedCircuitForMatch[module] = machine.moduleCircuit[module];
         cachedAuxForMatch[module] = auxNow;
         cachedMachineForMatch[module] = machineStack;
+        cachedTierForMatch[module] = tierNow;
+        cachedPoolForMatch[module] = poolNow;
         java.util.List<ItemStack> provided = new java.util.ArrayList<>();
         if (auxNow != null) provided.add(auxNow);
-        cachedMatch[module] = RecipeMatch.match(info, mte, worldSafe(), machine.moduleCircuit[module], provided);
+        com.gtlinepack.common.machine.SpecialMachine sm = com.gtlinepack.common.machine.SpecialMachine.of(mte);
+        int tv = sm.readTierValue(tierNow);
+        cachedMatch[module] = RecipeMatch
+            .match(info, mte, worldSafe(), machine.moduleCircuit[module], provided, sm, tv, poolNow);
         return cachedMatch[module];
     }
 
@@ -880,8 +890,11 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             int i = c.indexOf(cur);
             next = (i < 0 || i + 1 >= c.size()) ? null : c.get(i + 1);
         }
+        machine.modulePool[index] = next; // 本地立即生效，悬停提示即时刷新
         if (poolSync[index] != null) poolSync[index].setValue(next == null ? "" : next);
         poolOptions[index] = null;
+        cachedMatch[index] = null;
+        cachedPoolForMatch[index] = null;
     }
 
     private String poolLabel(int index) {
