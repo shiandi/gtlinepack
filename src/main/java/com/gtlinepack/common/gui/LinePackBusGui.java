@@ -81,6 +81,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private final String[] pushedDiag = new String[MTEHatchLinePackBus.MAX_MODULES];
     /** 主机推送：电压档设置上限（能源仓等级+1）。 */
     private int clientVoltCap = 14;
+    private int clientHostedLocal;
     private int clientParallelCap = 256;
     private final String[] pushedSummary = new String[1];
 
@@ -178,6 +179,12 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             () -> machine.clientVoltageCap,
             v -> {});
         syncManager.syncValue("gtlinepack_voltcap", cap);
+        IntSyncValue hosted = new IntSyncValue(
+            () -> clientHostedLocal,
+            v -> clientHostedLocal = v,
+            () -> machine.clientHosted,
+            v -> {});
+        syncManager.syncValue("gtlinepack_hosted", hosted);
         IntSyncValue pcap = new IntSyncValue(
             () -> clientParallelCap,
             v -> clientParallelCap = v,
@@ -590,7 +597,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     }
 
     private String matchStatusText(int module) {
-        if (!machine.isHosted()) return "§e未成型";
+        if (clientHostedLocal == 0) return "§e未成型";
         int code = pushedRuntime[module];
         if (code > 0) {
             com.gtlinepack.common.machine.LineModule.State[] all = com.gtlinepack.common.machine.LineModule.State

@@ -273,6 +273,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         super.clearHatches();
         for (MTEHatchLinePackBus bus : mModuleBuses) {
             bus.clearHostSync();
+            bus.clientHosted = 0;
         }
         mModuleBuses.clear();
         mFluidCaches.clear();
@@ -319,8 +320,11 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     @Override
     public void onPostTick(IGregTechTileEntity aBaseMetaTileEntity, long aTick) {
         super.onPostTick(aBaseMetaTileEntity, aTick);
-        if (aBaseMetaTileEntity.isClientSide() || !mMachine) return;
-        if (!isAllowedToWork()) return;
+        if (aBaseMetaTileEntity.isClientSide()) return;
+        if (!mMachine || !isAllowedToWork()) {
+            for (MTEHatchLinePackBus bus : mModuleBuses) bus.clientHosted = 0;
+            return;
+        }
 
         World world = aBaseMetaTileEntity.getWorld();
         syncModules(world);
@@ -381,6 +385,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             bus.clientVoltageCap = voltageCapTier;
             bus.clientParallelCap = parCap;
             bus.lastHostBeat = worldTick();
+            bus.clientHosted = 1;
         }
         long draw = 0;
         // 高级仓最大耗电 = 每台机器"最贵配方"之和（一机只跑一条），普通仓 = 全部配方之和

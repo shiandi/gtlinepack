@@ -39,6 +39,7 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
     private static final int BOARD_WIDTH = 280;
 
     private int clientVoltCap = 14;
+    private int clientHostedLocal;
     private final IntSyncValue[] enSync = new IntSyncValue[MTEHatchLinePackAdvBus.MAX_MODULES];
     private final IntSyncValue[] voltSync = new IntSyncValue[MTEHatchLinePackAdvBus.MAX_MODULES];
     private final IntSyncValue[] paraSync = new IntSyncValue[MTEHatchLinePackAdvBus.MAX_MODULES];
@@ -130,6 +131,12 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
             () -> machine.clientVoltageCap,
             v -> {});
         syncManager.syncValue("gtlp_adv_voltcap", cap);
+        IntSyncValue hosted = new IntSyncValue(
+            () -> clientHostedLocal,
+            v -> clientHostedLocal = v,
+            () -> machine.clientHosted,
+            v -> {});
+        syncManager.syncValue("gtlp_adv_hosted", hosted);
     }
 
     private String tierDesc(int line) {
@@ -510,7 +517,7 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
     }
 
     private String statusText(int line) {
-        if (!machine.isHosted()) return "§e未成型";
+        if (clientHostedLocal == 0) return "§e未成型";
         int code = pushedRuntime[line];
         if (code <= 0) {
             if (machine.getStackInSlot(machine.machineOf(line)) == null) return "§8-";

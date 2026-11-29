@@ -91,8 +91,10 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     public long busPowerMax;
     /** 控制器写入：本仓当前实际耗电 (EU/t)。 */
     public long busPowerCurrent;
-    /** 控制器每 tick 刷新：被成型主机托管的心跳时间（worldTime）。 */
+    /** 控制器每 tick 刷新：被成型主机托管的心跳时间（worldTime，服务器侧）。 */
     public long lastHostBeat = -100;
+    /** 同步到客户端的托管标志（1=被成型主机托管）。 */
+    public int clientHosted;
     /** 控制器写入：本仓模块可设的电压档上限（=能源仓等级+1）。 */
     public int clientVoltageCap = 14;
     /** 控制器写入：并行上限（主机档 T1=32 / T2=128 / T3=256）。 */
