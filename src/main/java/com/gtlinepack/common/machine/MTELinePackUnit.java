@@ -511,6 +511,11 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             sb.append("\n§c")
                 .append(mod.blockReason == null ? "缺输出" : mod.blockReason);
         }
+        if (mod.match != null && mod.matchOk()) {
+            sb.append("\n§b配方池: §f")
+                .append(mod.match.mapId)
+                .append(mod.bus.modulePool[mod.row] == null ? " §8(自动)" : " §8(手动切换)");
+        }
         if (
             mod.special.mode != com.gtlinepack.common.machine.SpecialMachine.Mode.NONE || mod.special.runFluid != null
         ) {
