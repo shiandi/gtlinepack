@@ -28,6 +28,17 @@ public class MTELinePackUnitGui extends MTEMultiBlockBaseGui<MTELinePackUnit> {
         for (int i = 0; i < MAX_LINES; i++) summaryLines[i] = "";
     }
 
+    /** 整机面板放大一倍：终端区 190×174 → 380×348，电力汇总一行一条不挤。 */
+    @Override
+    protected int getTerminalRowWidth() {
+        return 380;
+    }
+
+    @Override
+    protected int getTerminalRowHeight() {
+        return multiblock.doesBindPlayerInventory() ? 188 : 348;
+    }
+
     @Override
     protected void registerSyncValues(PanelSyncManager syncManager) {
         super.registerSyncValues(syncManager);

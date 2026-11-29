@@ -3,9 +3,7 @@ package com.gtlinepack.common.gui;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.fluids.FluidStack;
 
-import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.screen.ModularPanel;
-import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.value.sync.FluidSlotSyncHandler;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.widget.ParentWidget;
@@ -44,11 +42,11 @@ public class LinePackCacheGui extends MTEHatchBaseGui<MTEHatchLinePackCache> {
         int cols = gridCols(n);
         int rows = (n + cols - 1) / cols;
 
+        final int cell = fitCell(rows);
         if (machine.isFluid) {
             content.child(
                 new Grid().coverChildren()
-                    .top(14)
-                    .size(cols * 18, rows * 18)
+                    .size(cols * cell, rows * cell)
                     .gridOfWidthHeight(cols, rows, ($x, $y, index) -> {
                         if (index >= n) return new com.cleanroommc.modularui.widget.ParentWidget<>();
                         final com.cleanroommc.modularui.utils.fluid.FluidStackTank tank = machine
@@ -80,8 +78,7 @@ public class LinePackCacheGui extends MTEHatchBaseGui<MTEHatchLinePackCache> {
         } else {
             content.child(
                 new Grid().coverChildren()
-                    .top(14)
-                    .size(cols * 18, rows * 18)
+                    .size(cols * cell, rows * cell)
                     .gridOfWidthHeight(
                         cols,
                         rows,
@@ -96,18 +93,14 @@ public class LinePackCacheGui extends MTEHatchBaseGui<MTEHatchLinePackCache> {
                             }) : null)
                     .center());
         }
-        content.child(
-            new com.cleanroommc.modularui.widgets.TextWidget<>(
-                IKey.str(
-                    (machine.isFluid ? "§b流体缓存 T" : "§6物品缓存 T") + machine.cacheTier
-                        + " §f"
-                        + n
-                        + " 槽 × "
-                        + machine.capacityPerSlot
-                        + (machine.isFluid ? " mB" : " /格"))).left(0)
-                            .top(0)
-                            .textAlign(Alignment.TopLeft));
         return content;
+    }
+
+    /** 行数越多格子越小，保证总高 ≤4×18 不越界。 */
+    private static int fitCell(int rows) {
+        if (rows <= 2) return 18;
+        if (rows == 3) return 16;
+        return 14;
     }
 
     /** 自动布局：从 8 列往下找能整除 n 的列数（保证网格无空洞），n 为素数时退化为 1 列。 */
