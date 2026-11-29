@@ -812,6 +812,13 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         if (available >= amount) {
             if (simulate) return true;
             int remaining = amount;
+            for (MTEHatchLinePackCache cache : mItemCaches) {
+                if (remaining <= 0) break;
+                ItemStack take = need.copy();
+                take.stackSize = remaining;
+                int got = cache.extractItem(take, false);
+                remaining -= got;
+            }
             for (MTEHatchInputBus bus : mInputBusses) {
                 if (remaining <= 0) break;
                 if (bus == null || !bus.isValid()) continue;
@@ -840,13 +847,6 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                         if (remaining <= 0) break;
                     }
                 }
-            }
-            for (MTEHatchLinePackCache cache : mItemCaches) {
-                if (remaining <= 0) break;
-                ItemStack take = need.copy();
-                take.stackSize = remaining;
-                int got = cache.extractItem(take, false);
-                remaining -= got;
             }
             return remaining <= 0;
         }
