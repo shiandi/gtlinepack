@@ -108,6 +108,11 @@ public final class RecipeMatch {
 
     public static RecipeMatch match(PatternInfo info, IMetaTileEntity mte, World world, int circuitNumber,
         List<ItemStack> providedNonConsumed, SpecialMachine special, int tierValue) {
+        return match(info, mte, world, circuitNumber, providedNonConsumed, special, tierValue, null);
+    }
+
+    public static RecipeMatch match(PatternInfo info, IMetaTileEntity mte, World world, int circuitNumber,
+        List<ItemStack> providedNonConsumed, SpecialMachine special, int tierValue, String poolOverride) {
         if (info == null) return new RecipeMatch(Status.NO_PATTERN, null, null);
         final SpecialMachine spec = special == null ? SpecialMachine.NONE : special;
         if (spec.mode != SpecialMachine.Mode.NONE && tierValue < 0) return new RecipeMatch(Status.NO_TIER, null, null);
@@ -181,6 +186,33 @@ public final class RecipeMatch {
             }
         }
         return new RecipeMatch(Status.OK, chosen, map.unlocalizedName, false, relaxed.size());
+    }
+
+    /** 收集样板命中的候选池 id（按名排序，严格匹配，预算内；用于池切换按钮）。 */
+    public static java.util.List<String> poolCandidates(PatternInfo info, IMetaTileEntity mte,
+        List<ItemStack> providedNonConsumed, SpecialMachine spec, int tierValue) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (info == null) return out;
+        long deadline = System.nanoTime() + 120_000_000L;
+        java.util.List<String> keys = new java.util.ArrayList<>(RecipeMap.ALL_RECIPE_MAPS.keySet());
+        java.util.Collections.sort(keys);
+        for (String key : keys) {
+            RecipeMap<?> m = RecipeMap.ALL_RECIPE_MAPS.get(key);
+            if (m == null) continue;
+            boolean hit = false;
+            for (GTRecipe recipe : m.getAllRecipes()) {
+                if (recipe == null || recipe.mHidden) continue;
+                if ((recipe.mEUt & 0x3F) == 0 && System.nanoTime() > deadline) return out;
+                if (spec != null && spec.mode != SpecialMachine.Mode.NONE && !spec.recipeAllowed(recipe, tierValue))
+                    continue;
+                if (inputsMatch(recipe, info, false, providedNonConsumed) && outputsMatch(recipe, info)) {
+                    hit = true;
+                    break;
+                }
+            }
+            if (hit) out.add(key);
+        }
+        return out;
     }
 
     /** 全池反查：唯一命中即采用（严格优先，其次宽松），时间预算保护客户端也安全。 */

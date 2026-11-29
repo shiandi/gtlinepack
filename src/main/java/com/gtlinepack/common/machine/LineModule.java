@@ -54,6 +54,8 @@ public final class LineModule {
 
     /** 配置缓存引用（变化时重解析）。 */
     ItemStack lastMachine, lastPattern, lastAux, lastTier;
+    String lastPool;
+    public String poolOverride;
     int lastCircuit;
     boolean lastEnabled;
 
@@ -108,6 +110,7 @@ public final class LineModule {
             m == lastMachine && p == lastPattern
                 && a == lastAux
                 && t == lastTier
+                && java.util.Objects.equals(bus.modulePool[row], lastPool)
                 && c == lastCircuit
                 && e == lastEnabled
                 && v == lastVoltage
@@ -119,6 +122,8 @@ public final class LineModule {
         lastPattern = p;
         lastAux = a;
         lastTier = t;
+        lastPool = bus.modulePool[row];
+        poolOverride = lastPool;
         lastCircuit = c;
         lastEnabled = e;
         lastVoltage = v;
@@ -136,7 +141,7 @@ public final class LineModule {
         }
         special = SpecialMachine.of(machineMte);
         tierValue = special.readTierValue(t);
-        match = RecipeMatch.match(info, machineMte, world, c, listOf(a), special, tierValue);
+        match = RecipeMatch.match(info, machineMte, world, c, listOf(a), special, tierValue, poolOverride);
         if (!e) {
             // 停用：保留匹配结果（产物仍按"下游需要"入缓存），但禁止启动
             state = State.DISABLED;

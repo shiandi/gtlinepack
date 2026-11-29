@@ -26,6 +26,7 @@ import com.gtlinepack.common.machine.PatternInfo;
 import com.gtlinepack.common.machine.RecipeMatch;
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
 
+import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.common.gui.modularui.hatch.base.MTEHatchBaseGui;
 
 /**
@@ -69,6 +70,8 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private final ItemStack[] cachedMachineForMatch = new ItemStack[MTEHatchLinePackBus.MAX_MODULES];
     private final CircuitSlotHandler circuitHandler;
     private final IntSyncValue[] enabledSync = new IntSyncValue[MTEHatchLinePackBus.MAX_MODULES];
+    private final StringSyncValue[] poolSync = new StringSyncValue[MTEHatchLinePackBus.MAX_MODULES];
+    private final java.util.List<String>[] poolOptions = new java.util.List[MTEHatchLinePackBus.MAX_MODULES];
     private final IntSyncValue[] voltageSync = new IntSyncValue[MTEHatchLinePackBus.MAX_MODULES];
     private final IntSyncValue[] parallelSync = new IntSyncValue[MTEHatchLinePackBus.MAX_MODULES];
     private final String[] pushedPowerInfo = new String[MTEHatchLinePackBus.MAX_MODULES];
@@ -146,6 +149,19 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 () -> machine.clientPowerInfo[index] == null ? "" : machine.clientPowerInfo[index],
                 v -> {});
             syncManager.syncValue("gtlinepack_power_" + i, pi);
+            StringSyncValue pool = new StringSyncValue(
+                () -> machine.modulePool[index] == null ? "" : machine.modulePool[index],
+                v -> {
+                    machine.modulePool[index] = v == null || v.isEmpty() ? null : v;
+                    if (
+                        !machine.getBaseMetaTileEntity()
+                            .isClientSide()
+                    ) machine.getBaseMetaTileEntity()
+                        .markDirty();
+                }).allowC2S();
+            poolSync[index] = pool;
+            syncManager.syncValue("gtlinepack_pool_" + i, pool);
+
         }
         StringSyncValue ps = new StringSyncValue(
             () -> pushedSummary[0] == null ? "" : pushedSummary[0],
@@ -800,11 +816,25 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 .top(y));
         block.child(
             new TextWidget<>(IKey.dynamic(() -> pushedPowerInfo[index] == null ? "" : pushedPowerInfo[index]))
-                .width(BOARD_WIDTH - 170 - 22)
+                .width(BOARD_WIDTH - 186 - 22)
                 .height(SLOT_SIZE)
-                .left(170)
+                .left(186)
                 .top(y)
                 .textAlign(Alignment.CenterLeft));
+        // 池切换按钮：自动 → 候选池1 → 候选池2 …（样板无静态池/多模式机器用）
+        block.child(
+            new ButtonWidget<>().size(14, SLOT_SIZE)
+                .left(170)
+                .top(y)
+                .onMouseTapped(b -> {
+                    cyclePool(index);
+                    return true;
+                })
+                .child(
+                    new TextWidget<>(IKey.dynamic(() -> poolLabel(index))).width(14)
+                        .height(SLOT_SIZE)
+                        .textAlign(Alignment.Center))
+                .tooltipDynamic(tt -> poolTooltip(tt, index)));
         // 第 3 行最右：档位槽（线圈/管道方块，特殊多方块用；普通机器可空）
         block.child(
             new ItemSlot().size(SLOT_SIZE, SLOT_SIZE)
@@ -814,6 +844,59 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 .tooltipDynamic(
                     tt -> tt.addLine("§b档位槽")
                         .addLine(tierDesc(index))));
+    }
+
+    @SuppressWarnings("unchecked")
+    private java.util.List<String> candidates(int index) {
+        PatternInfo info = patternInfo(index);
+        if (info == null) return java.util.Collections.emptyList();
+        java.util.List<String> cur = poolOptions[index];
+        ItemStack p = viewPattern(index);
+        if (cur != null && cachedPatternStack[index] == p) return cur;
+        ItemStack m = viewMachine(index);
+        IMetaTileEntity mte = m == null ? null : MachineRecognition.resolve(m);
+        com.gtlinepack.common.machine.SpecialMachine sm = com.gtlinepack.common.machine.SpecialMachine.of(mte);
+        int tv = sm.readTierValue(machine.getStackInSlot(machine.tierSlot(index)));
+        cur = RecipeMatch.poolCandidates(info, mte, auxList(index), sm, tv);
+        poolOptions[index] = cur;
+        return cur;
+    }
+
+    private java.util.List<ItemStack> auxList(int index) {
+        java.util.List<ItemStack> l = new java.util.ArrayList<>(1);
+        ItemStack a = viewAux(index);
+        if (a != null) l.add(a);
+        return l;
+    }
+
+    private void cyclePool(int index) {
+        java.util.List<String> c = candidates(index);
+        String cur = machine.modulePool[index];
+        String next;
+        if (c.isEmpty()) next = null;
+        else if (cur == null) next = c.get(0);
+        else {
+            int i = c.indexOf(cur);
+            next = (i < 0 || i + 1 >= c.size()) ? null : c.get(i + 1);
+        }
+        if (poolSync[index] != null) poolSync[index].setValue(next == null ? "" : next, true, true);
+        poolOptions[index] = null;
+    }
+
+    private String poolLabel(int index) {
+        String cur = machine.modulePool[index];
+        if (cur == null || cur.isEmpty()) return "§f自";
+        String tail = cur.substring(Math.max(0, cur.lastIndexOf('.') + 1));
+        return "§b" + tail.substring(0, Math.min(2, tail.length()));
+    }
+
+    private void poolTooltip(com.cleanroommc.modularui.screen.RichTooltip tt, int index) {
+        tt.addLine("§b配方池切换（点击循环：自动→候选…）");
+        String cur = machine.modulePool[index];
+        tt.addLine(cur == null || cur.isEmpty() ? "§f当前: §b自动（样板提示/静态池/全局反查）" : "§f当前: §b" + cur);
+        java.util.List<String> c = candidates(index);
+        if (c.isEmpty()) tt.addLine("§8候选: 无（静态池可用）");
+        else for (String s : c) tt.addLine((s.equals(cur) ? "§a▶ " : "§7• ") + s);
     }
 
     private String tierDesc(int index) {

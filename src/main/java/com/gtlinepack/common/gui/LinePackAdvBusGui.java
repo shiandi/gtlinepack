@@ -45,6 +45,9 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
     private final String[] pushedDiag = new String[MTEHatchLinePackAdvBus.MAX_MODULES];
     private final String[] pushedPower = new String[MTEHatchLinePackAdvBus.MAX_MODULES];
     private final int[] pushedRuntime = new int[MTEHatchLinePackAdvBus.MAX_MODULES];
+    private final StringSyncValue[] poolSync = new StringSyncValue[MTEHatchLinePackAdvBus.MAX_MODULES];
+    @SuppressWarnings("unchecked")
+    private final java.util.List<String>[] poolOptions = new java.util.List[MTEHatchLinePackAdvBus.MAX_MODULES];
 
     private final ItemStack[] cachedPatStack = new ItemStack[MTEHatchLinePackAdvBus.MAX_MODULES];
     private final PatternInfo[] cachedPatInfo = new PatternInfo[MTEHatchLinePackAdvBus.MAX_MODULES];
@@ -104,6 +107,15 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
                 v -> {});
             syncManager.syncValue("gtlp_adv_power_" + i, pi);
 
+            StringSyncValue pool = new StringSyncValue(
+                () -> machine.modulePool[line] == null ? "" : machine.modulePool[line],
+                v -> {
+                    machine.modulePool[line] = v == null || v.isEmpty() ? null : v;
+                    markDirty();
+                }).allowC2S();
+            poolSync[line] = pool;
+            syncManager.syncValue("gtlp_adv_pool_" + i, pool);
+
             IntSyncValue rt = new IntSyncValue(
                 () -> pushedRuntime[line],
                 v -> pushedRuntime[line] = v,
@@ -126,6 +138,55 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
             .of(com.gtlinepack.common.machine.MachineRecognition.resolve(m));
         if (sm == com.gtlinepack.common.machine.SpecialMachine.NONE) return "§f普通机器无需档位\n§7(高炉/化工厂等放线圈或管道方块)";
         return sm.describe(machine.getStackInSlot(machine.tierSlot(line)));
+    }
+
+    private java.util.List<String> candidates(int line) {
+        java.util.List<String> cur = poolOptions[line];
+        if (cur != null) return cur;
+        ItemStack p = machine.getStackInSlot(machine.patternSlot(line));
+        PatternInfo info = p == null ? null : patInfo(line);
+        if (info == null) return java.util.Collections.emptyList();
+        ItemStack m = machine.getStackInSlot(machine.machineOf(line));
+        gregtech.api.interfaces.metatileentity.IMetaTileEntity mte = m == null ? null
+            : com.gtlinepack.common.machine.MachineRecognition.resolve(m);
+        com.gtlinepack.common.machine.SpecialMachine sm = com.gtlinepack.common.machine.SpecialMachine.of(mte);
+        int tv = sm.readTierValue(machine.getStackInSlot(machine.tierSlot(line)));
+        java.util.List<net.minecraft.item.ItemStack> aux = new java.util.ArrayList<>(1);
+        ItemStack a = machine.getStackInSlot(machine.auxSlot(line));
+        if (a != null) aux.add(a);
+        cur = com.gtlinepack.common.machine.RecipeMatch.poolCandidates(info, mte, aux, sm, tv);
+        poolOptions[line] = cur;
+        return cur;
+    }
+
+    private void cyclePool(int line) {
+        java.util.List<String> c = candidates(line);
+        String cur = machine.modulePool[line];
+        String next;
+        if (c.isEmpty()) next = null;
+        else if (cur == null) next = c.get(0);
+        else {
+            int idx = c.indexOf(cur);
+            next = (idx < 0 || idx + 1 >= c.size()) ? null : c.get(idx + 1);
+        }
+        if (poolSync[line] != null) poolSync[line].setValue(next == null ? "" : next, true, true);
+        poolOptions[line] = null;
+    }
+
+    private String poolLabel(int line) {
+        String cur = machine.modulePool[line];
+        if (cur == null || cur.isEmpty()) return "§f自";
+        String tail = cur.substring(Math.max(0, cur.lastIndexOf('.') + 1));
+        return "§b" + tail.substring(0, Math.min(2, tail.length()));
+    }
+
+    private void poolTooltip(RichTooltip tt, int line) {
+        tt.addLine("§b配方池切换（点击循环：自动→候选…）");
+        String cur = machine.modulePool[line];
+        tt.addLine(cur == null || cur.isEmpty() ? "§f当前: §b自动（样板提示/静态池/全局反查）" : "§f当前: §b" + cur);
+        java.util.List<String> c = candidates(line);
+        if (c.isEmpty()) tt.addLine("§8候选: 无（静态池可用）");
+        else for (String s : c) tt.addLine((s.equals(cur) ? "§a▶ " : "§7• ") + s);
     }
 
     private void markDirty() {
@@ -260,8 +321,21 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
                     .textAlign(Alignment.CenterLeft)
                     .tooltipDynamic(tt -> appendDiagTooltip(tt, line)));
             page.child(
-                new TextWidget<>(IKey.dynamic(() -> recipeText(line))).size(BOARD_WIDTH - 124, S)
+                new ButtonWidget<>().size(12, S)
                     .left(124)
+                    .top(y)
+                    .onMouseTapped(b -> {
+                        cyclePool(line);
+                        return true;
+                    })
+                    .child(
+                        new TextWidget<>(IKey.dynamic(() -> poolLabel(line))).width(12)
+                            .height(S)
+                            .textAlign(Alignment.Center))
+                    .tooltipDynamic(tt -> poolTooltip(tt, line)));
+            page.child(
+                new TextWidget<>(IKey.dynamic(() -> recipeText(line))).size(BOARD_WIDTH - 140, S)
+                    .left(140)
                     .top(y + 1)
                     .textAlign(Alignment.CenterLeft)
                     .tooltipDynamic(tt -> appendDiagTooltip(tt, line)));

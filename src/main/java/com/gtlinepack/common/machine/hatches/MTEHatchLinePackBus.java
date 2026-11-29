@@ -3,6 +3,7 @@ package com.gtlinepack.common.machine.hatches;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraftforge.common.util.ForgeDirection;
@@ -70,6 +71,8 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     public int clientPage = 0;
     /** 每模块电路配置号（0 = 自动；1..24 指定编程电路配置）。 */
     public final int[] moduleCircuit = new int[MAX_MODULES];
+    /** 每模块配方池覆盖（""/null=自动：hint→静态池→全局反查；否则强制该池 id）。 */
+    public final String[] modulePool = new String[MAX_MODULES];
     /** 每模块启用状态（false = 停用，调度器跳过，用于防止前线配方抢料）。 */
     public final boolean[] moduleEnabled = new boolean[MAX_MODULES];
     /** 控制器写入的运行状态显示（服务端）：State.ordinal * 100 + 进度百分比。 */
@@ -137,6 +140,13 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     public void saveNBTData(NBTTagCompound aNBT) {
         super.saveNBTData(aNBT);
         aNBT.setBoolean("disableSort", true);
+        NBTTagList poolList = new NBTTagList();
+        for (int i = 0; i < MAX_MODULES; i++) {
+            NBTTagCompound t = new NBTTagCompound();
+            t.setString("P", modulePool[i] == null ? "" : modulePool[i]);
+            poolList.appendTag(t);
+        }
+        aNBT.setTag("GtlpPools", poolList);
         NBTTagCompound circuitTag = new NBTTagCompound();
         for (int i = 0; i < moduleCount; i++) {
             if (moduleCircuit[i] != 0) circuitTag.setInteger("c" + i, moduleCircuit[i]);
@@ -149,6 +159,12 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
 
     @Override
     public void loadNBTData(NBTTagCompound aNBT) {
+        NBTTagList pools = aNBT.getTagList("GtlpPools", 10);
+        for (int i = 0; i < pools.tagCount() && i < MAX_MODULES; i++) {
+            String p = pools.getCompoundTagAt(i)
+                .getString("P");
+            modulePool[i] = p == null || p.isEmpty() ? null : p;
+        }
         super.loadNBTData(aNBT);
         // 旧存档里没有 disableSort 字段会被读成 false，这里强制关掉自动整理
         disableSort = true;
