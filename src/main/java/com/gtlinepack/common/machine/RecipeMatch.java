@@ -28,7 +28,34 @@ public final class RecipeMatch {
         NO_MATCH,
         MAP_MISMATCH,
         TIER_TOO_HIGH,
+        /** 未指定电路且所有候选配方都要求电路：等待玩家指定。 */
+        WAITING_CIRCUIT,
+        /** 指定了电路号但没有配方匹配该电路。 */
+        CIRCUIT_MISMATCH,
         OK
+    }
+
+    /** 匹配状态的中文原因（GUI/dump 展示）。 */
+    public static String statusReason(Status s) {
+        if (s == null) return "未知";
+        switch (s) {
+            case NO_PATTERN:
+                return "无样板";
+            case NO_MAP:
+                return "无法解析配方池";
+            case NO_MATCH:
+                return "无匹配配方";
+            case MAP_MISMATCH:
+                return "机器配方池不一致";
+            case TIER_TOO_HIGH:
+                return "配方电压超过机器等级";
+            case WAITING_CIRCUIT:
+                return "等待指定电路板";
+            case CIRCUIT_MISMATCH:
+                return "电路号与配方不符";
+            default:
+                return s.toString();
+        }
     }
 
     public final Status status;
@@ -108,15 +135,24 @@ public final class RecipeMatch {
             }
         }
         if (relaxed.isEmpty()) return new RecipeMatch(Status.NO_MATCH, null, map.unlocalizedName);
-        GTRecipe chosen = relaxed.get(0);
-        // 有歧义且指定了电路号：选电路号匹配的那条
-        if (relaxed.size() > 1 && circuitNumber > 0) {
+        // 电路规则（不做兜底）：指定电路号必须精确匹配；未指定则只接受"完全不需要电路"的配方
+        GTRecipe chosen = null;
+        if (circuitNumber > 0) {
             for (GTRecipe candidate : relaxed) {
                 if (circuitMatches(candidate, circuitNumber)) {
                     chosen = candidate;
                     break;
                 }
             }
+            if (chosen == null) return new RecipeMatch(Status.CIRCUIT_MISMATCH, null, map.unlocalizedName);
+        } else {
+            for (GTRecipe candidate : relaxed) {
+                if (!requiresCircuit(candidate)) {
+                    chosen = candidate;
+                    break;
+                }
+            }
+            if (chosen == null) return new RecipeMatch(Status.WAITING_CIRCUIT, null, map.unlocalizedName);
         }
         if (mte instanceof MTEBasicMachine basic) {
             byte tier = GTUtility.getTier(chosen.mEUt);
@@ -192,6 +228,16 @@ public final class RecipeMatch {
         for (ItemStack stack : recipe.mInputs) {
             if (stack == null || stack.stackSize > 0) continue;
             if (isIntegratedCircuit(stack) && stack.getItemDamage() == circuitNumber) return true;
+        }
+        return false;
+    }
+
+    /** 配方的不消耗输入里是否要求电路（配置号>0）。 */
+    private static boolean requiresCircuit(GTRecipe recipe) {
+        if (recipe.mInputs == null) return false;
+        for (ItemStack stack : recipe.mInputs) {
+            if (stack == null || stack.stackSize > 0) continue;
+            if (isIntegratedCircuit(stack) && stack.getItemDamage() > 0) return true;
         }
         return false;
     }

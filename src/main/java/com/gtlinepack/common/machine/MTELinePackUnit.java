@@ -431,6 +431,8 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                 return "无样板/无法解码";
             case MISMATCH:
                 return "样板与机器不匹配";
+            case NO_OUTPUT:
+                return "缺输出";
             case DISABLED:
                 return "已停用";
             case IDLE:
@@ -474,8 +476,14 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             .append(mod.duration);
         if (!mod.matchOk()) {
             sb.append("\n§c无可用配方: ")
-                .append(mod.match == null ? "检查机器/样板" : mod.match.status.toString());
+                .append(
+                    mod.match == null ? "检查机器/样板"
+                        : com.gtlinepack.common.machine.RecipeMatch.statusReason(mod.match.status));
             return sb.toString();
+        }
+        if (mod.state == LineModule.State.NO_OUTPUT) {
+            sb.append("\n§c")
+                .append(mod.blockReason == null ? "缺输出" : mod.blockReason);
         }
         gregtech.api.util.GTRecipe r = mod.match.recipe;
         int n = Math.max(1, mod.parallel);
@@ -760,6 +768,10 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             if (mod.state == LineModule.State.STARVED || mod.state == LineModule.State.NO_POWER) {
                 st.append(" §c原因:")
                     .append(starveReason(mod));
+            }
+            if (mod.state == LineModule.State.NO_OUTPUT) {
+                st.append(" §c原因:")
+                    .append(mod.blockReason == null ? "缺输出" : mod.blockReason);
             }
             if (mod.match.recipe.mFluidOutputs != null && mod.match.recipe.mFluidOutputs.length > 0) {
                 st.append(" §7出液:");
@@ -1069,6 +1081,19 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         }
     }
 
+    /** 产物去处检查：有产物但既无输出口也无缓存仓 -> 返回原因，否则 null。 */
+    private String missingOutputDest(gregtech.api.util.GTRecipe r) {
+        boolean itemOut = false;
+        if (r.mOutputs != null) for (ItemStack o : r.mOutputs) if (o != null) itemOut = true;
+        boolean fluidOut = false;
+        if (r.mFluidOutputs != null) {
+            for (FluidStack o : r.mFluidOutputs) if (o != null && o.amount > 0) fluidOut = true;
+        }
+        if (itemOut && mOutputBusses.isEmpty() && mItemCaches.isEmpty()) return "缺输出: 无物品输出总线/缓存仓";
+        if (fluidOut && mOutputHatches.isEmpty() && mFluidCaches.isEmpty()) return "缺输出: 无流体输出仓/缓存仓";
+        return null;
+    }
+
     private boolean tryStart(LineModule mod) {
         gregtech.api.util.GTRecipe r = mod.match.recipe;
         int n = Math.max(1, mod.parallel);
@@ -1098,6 +1123,14 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                 if (!consumeInputFluid(need, true)) return markStarved(mod);
             }
         }
+        // 1.5) 输出闸门：产物无处可去就不启动（防止静默丢弃）
+        String outBlock = missingOutputDest(r);
+        if (outBlock != null) {
+            mod.state = LineModule.State.NO_OUTPUT;
+            mod.blockReason = outBlock;
+            return false;
+        }
+        mod.blockReason = null;
         // 2) 实际消耗
         if (r.mInputs != null) {
             for (ItemStack in : r.mInputs) {

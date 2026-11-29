@@ -44,7 +44,9 @@ public final class LineModule {
         /** 缺电。 */
         NO_POWER,
         /** 过载：启动会超过主机最大输入电流（防跳电）。 */
-        OVERLOAD
+        OVERLOAD,
+        /** 产物没有去处（无输出总线/仓且无缓存仓）。 */
+        NO_OUTPUT
     }
 
     public final MTEHatchLinePackBus bus;
@@ -69,6 +71,8 @@ public final class LineModule {
     public final List<FluidStack> holdFluids = new ArrayList<>();
     /** 拓扑层级：0 = 只吃外部原料；越大越靠后。 */
     public int level;
+    /** 无法启动的具体原因（如"缺输出: 无物品输出总线"）。 */
+    public String blockReason;
 
     /** 电力/超频/并行（computePower 计算）。 */
     public boolean isMultiblock;

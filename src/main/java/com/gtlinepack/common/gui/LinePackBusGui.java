@@ -572,7 +572,11 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 case WAITING:
                     return "§f待命";
                 case IDLE:
-                    return "§a✓";
+                    return "§f就绪";
+                case NO_OUTPUT:
+                    return "§6缺输出";
+                case OVERLOAD:
+                    return "§6过载";
                 case DISABLED:
                     return "§f停";
                 case MISMATCH:
