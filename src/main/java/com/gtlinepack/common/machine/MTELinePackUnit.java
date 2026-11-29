@@ -1217,7 +1217,27 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         for (LineModule mod : mModules) {
             flushItems(mod);
             flushFluids(mod);
+            // 产物排不掉 → 明确标注原因（不再停留在"就绪"）
+            if (!mod.holdEmpty() && !mod.running && mod.matchOk()) {
+                String hr = holdBlockReason(mod);
+                if (hr != null) {
+                    mod.state = LineModule.State.NO_OUTPUT;
+                    mod.blockReason = hr;
+                }
+            }
         }
+    }
+
+    private String holdBlockReason(LineModule mod) {
+        boolean itemStuck = !mod.holdItems.isEmpty();
+        boolean fluidStuck = !mod.holdFluids.isEmpty();
+        boolean noItemDest = mOutputBusses.isEmpty() && mItemCaches.isEmpty() && mInputBusses.isEmpty();
+        boolean noFluidDest = mOutputHatches.isEmpty() && mFluidCaches.isEmpty();
+        if (itemStuck && noItemDest) return "缺输出: 产物滞留，无物品输出总线/缓存";
+        if (fluidStuck && noFluidDest) return "缺输出: 产物滞留，无流体输出仓/缓存";
+        if (itemStuck) return "产物滞留: 输出口已满，等待下游取走";
+        if (fluidStuck) return "流体滞留: 输出罐已满，等待下游取走";
+        return null;
     }
 
     private void flushItems(LineModule mod) {
