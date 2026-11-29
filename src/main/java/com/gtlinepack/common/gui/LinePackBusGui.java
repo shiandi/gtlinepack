@@ -620,7 +620,8 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private void appendDiagTooltip(RichTooltip tooltip, int index) {
         String diag = pushedDiag[index];
         if (diag == null || diag.isEmpty()) {
-            tooltip.addLine("§f(诊断待同步，稍候)");
+            tooltip.addLine("§e主机结构成型后才有诊断数据");
+            tooltip.addLine("§7(单独摆放本仓时只显示样板解码)");
             return;
         }
         for (String line : diag.split("\n")) {
