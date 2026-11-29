@@ -549,4 +549,26 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
     private static String clamp(String s, int max) {
         return s.length() <= max ? s : s.substring(0, max) + "…";
     }
+
+    @Override
+    protected boolean supportsBottomLeftCornerFlow() {
+        return false;
+    }
+
+    @Override
+    protected boolean supportsBottomRightCornerFlow() {
+        return false;
+    }
+
+    /** 面板随内容加宽（BOARD_WIDTH=280）。 */
+    @Override
+    protected int getBasePanelWidth() {
+        return super.getBasePanelWidth() + (BOARD_WIDTH - 176) + 24;
+    }
+
+    /** 面板高度：页区 + 翻页行 + 边距 + 玩家物品栏余量（与标准仓同款尾项）。 */
+    @Override
+    protected int getBasePanelHeight() {
+        return PAGE_H + 24 + 18 + 100;
+    }
 }
