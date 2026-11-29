@@ -39,6 +39,17 @@ public class MTELinePackUnitGui extends MTEMultiBlockBaseGui<MTELinePackUnit> {
         return multiblock.doesBindPlayerInventory() ? 188 : 348;
     }
 
+    /** 背景面板与终端区同步放大（否则内容超出色块呈黑框）。 */
+    @Override
+    protected int getBasePanelWidth() {
+        return 388;
+    }
+
+    @Override
+    protected int getBasePanelHeight() {
+        return 181 + 348 - 174 + getTextBoxToInventoryGap();
+    }
+
     @Override
     protected void registerSyncValues(PanelSyncManager syncManager) {
         super.registerSyncValues(syncManager);
