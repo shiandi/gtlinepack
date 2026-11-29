@@ -1362,6 +1362,40 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     }
 
     /** 把 hold 产物路由：下游需要的 → 输入总线池；其余 → 输出总线。 */
+    /** 配置变更（取机器/换样板/停用）时释放模块暂存：尽力路由（缓存→总线池→输出口），余量丢弃。 */
+    public void releaseHold(LineModule mod) {
+        if (mod.holdEmpty()) return;
+        for (int i = mod.holdItems.size() - 1; i >= 0; i--) {
+            ItemStack stack = mod.holdItems.get(i);
+            if (stack == null || stack.stackSize <= 0) {
+                mod.holdItems.remove(i);
+                continue;
+            }
+            for (MTEHatchLinePackCache cache : mItemCaches) {
+                if (stack.stackSize <= 0) break;
+                cache.insertItem(stack, false);
+            }
+            if (stack.stackSize > 0) insertIntoBusPools(mInputBusses, stack, false);
+            if (stack.stackSize > 0) insertIntoBusPools(mOutputBusses, stack, false);
+            mod.holdItems.remove(i); // 余量丢弃（配方已不存在，暂存无归属）
+        }
+        for (int i = mod.holdFluids.size() - 1; i >= 0; i--) {
+            FluidStack fluid = mod.holdFluids.get(i);
+            if (fluid == null || fluid.amount <= 0) {
+                mod.holdFluids.remove(i);
+                continue;
+            }
+            for (MTEHatchLinePackCache cache : mFluidCaches) {
+                if (fluid.amount <= 0) break;
+                cache.insertFluid(fluid, false);
+            }
+            if (fluid.amount > 0) fillFluidInto(mInputHatches, fluid);
+            if (fluid.amount > 0) fillFluidInto(mOutputHatches, fluid);
+            mod.holdFluids.remove(i);
+        }
+        mod.blockReason = null;
+    }
+
     private void flushHold() {
         for (LineModule mod : mModules) {
             flushItems(mod);

@@ -118,6 +118,7 @@ public final class LineModule {
         ) {
             return false;
         }
+        boolean slotsChanged = m != lastMachine || p != lastPattern || a != lastAux;
         lastMachine = m;
         lastPattern = p;
         lastAux = a;
@@ -129,6 +130,13 @@ public final class LineModule {
         lastVoltage = v;
         lastParallel = pa;
 
+        // 配置变更：先释放旧暂存产物（缓存→总线池→输出口，余量丢弃），避免"仓已清空仍挂着缓存"
+        if (!holdEmpty() && slotsChanged) {
+            try {
+                gregtech.api.interfaces.tileentity.IGregTechTileEntity base = bus.getBaseMetaTileEntity();
+                if (base != null && base.getMetaTileEntity() instanceof MTELinePackUnit unit) unit.releaseHold(this);
+            } catch (Throwable ignored) {}
+        }
         machineMte = MachineRecognition.resolve(m);
         isMultiblock = machineMte instanceof MTEMultiBlockBase;
         machineTier = MachineRecognition.validate(m).tier;
