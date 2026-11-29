@@ -99,8 +99,12 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     }
 
     public MTEHatchLinePackBus(int aID, String aName, String aNameRegional, int tier) {
-        super(aID, aName, aNameRegional, 1, tierCfg(tier)[3]);
-        int[] cfg = tierCfg(tier);
+        this(aID, aName, aNameRegional, tier, tierCfg(tier));
+    }
+
+    /** 通用注册构造：高级仓子类传入自定义几何 cfg = (moduleCount, patternBase, auxBase, totalSlots)。 */
+    protected MTEHatchLinePackBus(int aID, String aName, String aNameRegional, int tier, int[] cfg) {
+        super(aID, aName, aNameRegional, 1, cfg[3]);
         moduleCount = cfg[0];
         patternBase = cfg[1];
         auxBase = cfg[2];
@@ -111,16 +115,20 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
         disableSort = true;
     }
 
-    public MTEHatchLinePackBus(String aName, int aTier, int aSlots, String[] aDescription, ITexture[][][] aTextures) {
-        super(aName, aTier, aSlots, aDescription, aTextures);
-        int[] cfg = cfgFromTotal(aSlots);
+    /** 通用拷贝构造（newMetaEntity）。 */
+    protected MTEHatchLinePackBus(String aName, int tier, String[] aDescription, ITexture[][][] aTextures, int[] cfg) {
+        super(aName, 1, cfg[3], aDescription, aTextures);
         moduleCount = cfg[0];
         patternBase = cfg[1];
         auxBase = cfg[2];
         totalSlots = cfg[3];
         circuitSlotIndex = cfg[3] - 1;
-        busTier = cfg[0] == 8 ? 1 : cfg[0] == 16 ? 2 : 3;
+        busTier = tier;
         disableSort = true;
+    }
+
+    public MTEHatchLinePackBus(String aName, int aTier, int aSlots, String[] aDescription, ITexture[][][] aTextures) {
+        this(aName, aSlots == 50 ? 2 : aSlots == 98 ? 3 : 1, aDescription, aTextures, cfgFromTotal(aSlots));
     }
 
     @Override

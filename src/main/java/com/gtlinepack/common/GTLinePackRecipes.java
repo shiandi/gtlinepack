@@ -4,6 +4,7 @@ import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 
 import com.gtlinepack.common.machine.MTELinePackUnit;
+import com.gtlinepack.common.machine.hatches.MTEHatchLinePackAdvBus;
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackCache;
 
@@ -34,6 +35,7 @@ public final class GTLinePackRecipes {
         ItemStack hostT3 = hostStack(3);
         if (busT1 == null || hostT1 == null) return; // ID 未分配成功
         registerCaches();
+        registerAdvBuses();
 
         ItemStack steelPlate = Materials.Steel.getPlates(1);
         ItemStack stainlessPlate = Materials.StainlessSteel.getPlates(1);
@@ -128,6 +130,30 @@ public final class GTLinePackRecipes {
                 .circuit(23)
                 .duration(1200)
                 .eut(7680)
+                .addTo(RecipeMaps.assemblerRecipes);
+        }
+    }
+
+    /** 高级模块仓 3 条（8-01）：同档普通模块仓 + 4 板 + 发射器 + 传感器，电路 #23。 */
+    private static void registerAdvBuses() {
+        ItemStack[] busTiers = { busStack(1), busStack(2), busStack(3) };
+        for (int tier = 1; tier <= 3; tier++) {
+            int id = MTEHatchLinePackAdvBus.assignedIds[tier - 1];
+            if (id < 0 || busTiers[tier - 1] == null) continue;
+            ItemStack out = new ItemStack(gregtech.api.GregTechAPI.sBlockMachines, 1, id);
+            Materials plate = tier == 1 ? Materials.Steel
+                : tier == 2 ? Materials.StainlessSteel : Materials.TungstenSteel;
+            ItemList emitter = tier == 1 ? ItemList.Emitter_LV : tier == 2 ? ItemList.Emitter_HV : ItemList.Emitter_IV;
+            ItemList sensor = tier == 1 ? ItemList.Sensor_LV : tier == 2 ? ItemList.Sensor_HV : ItemList.Sensor_IV;
+            int eut = tier == 1 ? 30 : tier == 2 ? 480 : 7680;
+            int dur = tier == 1 ? 8000 : tier == 2 ? 12000 : 18000;
+            GTValues.RA.stdBuilder()
+                .itemInputs(busTiers[tier - 1].copy(), plate.getPlates(4), emitter.get(1L), sensor.get(1L))
+                .itemOutputs(out)
+                .fluidInputs(Materials.SolderingAlloy.getMolten(288 * tier))
+                .circuit(23)
+                .duration(dur)
+                .eut(eut)
                 .addTo(RecipeMaps.assemblerRecipes);
         }
     }

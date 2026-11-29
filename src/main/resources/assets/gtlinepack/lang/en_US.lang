@@ -14,3 +14,7 @@ gt.blockmachines.gtlinepack.controller_t3.tooltip=Line Packager Controller T3 (I
 gt.blockmachines.gtlinepack.module_bus_t1.tooltip=Line Module Bus T1 - 8 machine rows.\nEach row: one GT machine + one AE2 encoded pattern.\nCircuits and non-consumed tools handled per row.\nNot a regular input bus.
 gt.blockmachines.gtlinepack.module_bus_t2.tooltip=Line Module Bus T2 - 16 machine rows.\nEach row: one GT machine + one AE2 encoded pattern.\nCircuits and non-consumed tools handled per row.\nNot a regular input bus.
 gt.blockmachines.gtlinepack.module_bus_t3.tooltip=Line Module Bus T3 - 32 machine rows.\nEach row: one GT machine + one AE2 encoded pattern.\nCircuits and non-consumed tools handled per row.\nNot a regular input bus.
+gt.blockmachines.gtlinepack.advbus_t1.name=Advanced Module Bus T1
+gt.blockmachines.gtlinepack.advbus_t2.name=Advanced Module Bus T2
+gt.blockmachines.gtlinepack.advbus_t3.name=Advanced Module Bus T3
+gt.blockmachines.gtlinepack.advbus.desc=Advanced module bus: one machine, four encoded patterns (recipe queue).\nOne page = one machine; recipes run top-down, only one per machine at a time.\nVoltage/parallel are set per machine.\nT1=2 machines / T2=4 / T3=6.

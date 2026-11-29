@@ -2,6 +2,7 @@ package com.gtlinepack;
 
 import com.gtlinepack.common.command.CommandGTLinePack;
 import com.gtlinepack.common.machine.MTELinePackUnit;
+import com.gtlinepack.common.machine.hatches.MTEHatchLinePackAdvBus;
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackCache;
 
@@ -87,6 +88,17 @@ public class CommonProxy {
                     } catch (Throwable t) {
                         GTLinePack.LOG.error("GTLinePack 缓存仓 " + (fluid ? "流体" : "物品") + " T" + tier + " 注册失败", t);
                     }
+                }
+            }
+            String[] advNames = { "高级模块仓 T1", "高级模块仓 T2", "高级模块仓 T3" };
+            for (int tier = 1; tier <= 3; tier++) {
+                try {
+                    int aid = findFreeMetaTileId();
+                    MTEHatchLinePackAdvBus.assignedIds[tier - 1] = aid;
+                    new MTEHatchLinePackAdvBus(aid, "gtlinepack.advbus_t" + tier, advNames[tier - 1], tier);
+                    GTLinePack.LOG.info("GTLinePack adv bus T" + tier + " id " + aid);
+                } catch (Throwable t) {
+                    GTLinePack.LOG.error("GTLinePack 高级模块仓 T" + tier + " 注册失败", t);
                 }
             }
         } finally {

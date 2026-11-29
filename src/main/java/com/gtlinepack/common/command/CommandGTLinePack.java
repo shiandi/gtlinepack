@@ -169,10 +169,13 @@ public class CommandGTLinePack extends CommandBase {
                 cacheKind = sub.charAt(5) == 'f' ? 0 : 1;
                 cacheTier = sub.charAt(6) - '0';
             }
+            int advTier = 0;
+            if (sub.matches("adv[123]")) advTier = sub.charAt(3) - '0';
             boolean bus = busTier >= 1 && busTier <= 3;
-            int id = cacheKind >= 0
-                ? com.gtlinepack.common.machine.hatches.MTEHatchLinePackCache.assignedIds[cacheKind][cacheTier - 1]
-                : bus ? MTEHatchLinePackBus.assignedIds[busTier - 1] : MTELinePackUnit.assignedIds[hostTier - 1];
+            int id = advTier > 0 ? com.gtlinepack.common.machine.hatches.MTEHatchLinePackAdvBus.assignedIds[advTier - 1]
+                : cacheKind >= 0
+                    ? com.gtlinepack.common.machine.hatches.MTEHatchLinePackCache.assignedIds[cacheKind][cacheTier - 1]
+                    : bus ? MTEHatchLinePackBus.assignedIds[busTier - 1] : MTELinePackUnit.assignedIds[hostTier - 1];
             if (id < 0) {
                 player.addChatMessage(new ChatComponentText("GTLinePack: 该机器未注册（ID 分配失败）"));
                 return;

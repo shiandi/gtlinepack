@@ -367,12 +367,36 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             bus.clientVoltageCap = voltageCapTier;
         }
         long draw = 0;
+        // 高级仓最大耗电 = 每台机器"最贵配方"之和（一机只跑一条），普通仓 = 全部配方之和
+        java.util.HashMap<String, Long> advMax = new java.util.HashMap<>();
         for (LineModule mod : mModules) {
             if (!mod.matchOk()) continue;
-            mod.bus.busPowerMax += mod.euPerTick; // 本仓所有配方一起跑的最大值
+            if (mod.bus instanceof com.gtlinepack.common.machine.hatches.MTEHatchLinePackAdvBus adv) {
+                String gk = adv.groupKey(mod.row);
+                advMax.merge(gk, mod.euPerTick, Math::max);
+            } else {
+                mod.bus.busPowerMax += mod.euPerTick;
+            }
+        }
+        for (LineModule mod : mModules) {
+            if (!mod.matchOk()) continue;
             if (mod.running) {
                 draw += mod.euPerTick;
                 mod.bus.busPowerCurrent += mod.euPerTick;
+            }
+        }
+        if (!advMax.isEmpty()) {
+            for (MTEHatchLinePackBus bus : mModuleBuses) {
+                if (!(bus instanceof com.gtlinepack.common.machine.hatches.MTEHatchLinePackAdvBus)) continue;
+                String prefix = System.identityHashCode(bus) + ":";
+                long sum = 0;
+                for (java.util.Map.Entry<String, Long> e : advMax.entrySet()) {
+                    if (
+                        e.getKey()
+                            .startsWith(prefix)
+                    ) sum += e.getValue();
+                }
+                bus.busPowerMax += sum;
             }
         }
         currentDraw = draw;
@@ -1073,11 +1097,23 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     /** 按拓扑层级从前到后尝试启动（前线配方优先拿料）。 */
     private void startModules() {
+        // 高级仓：一台机器同一时刻只跑一条配方（自上而下，无料的跳过给下一条机会）
+        java.util.HashSet<String> advBusy = new java.util.HashSet<>();
+        for (LineModule mod : mModules) {
+            if (mod.running && mod.bus instanceof com.gtlinepack.common.machine.hatches.MTEHatchLinePackAdvBus adv) {
+                advBusy.add(adv.groupKey(mod.row));
+            }
+        }
         for (LineModule mod : mModules) {
             if (mod.state == LineModule.State.DISABLED) continue;
             if (mod.running || !mod.matchOk() || !mod.holdEmpty()) continue;
-            if (tryStart(mod)) {
-                // started
+            String gk = null;
+            if (mod.bus instanceof com.gtlinepack.common.machine.hatches.MTEHatchLinePackAdvBus adv) {
+                gk = adv.groupKey(mod.row);
+                if (advBusy.contains(gk)) continue;
+            }
+            if (tryStart(mod) && gk != null) {
+                advBusy.add(gk);
             }
         }
     }

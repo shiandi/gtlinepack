@@ -1,0 +1,423 @@
+package com.gtlinepack.common.gui;
+
+import java.util.List;
+
+import net.minecraft.item.ItemStack;
+
+import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.screen.RichTooltip;
+import com.cleanroommc.modularui.utils.Alignment;
+import com.cleanroommc.modularui.value.sync.IntSyncValue;
+import com.cleanroommc.modularui.value.sync.PanelSyncManager;
+import com.cleanroommc.modularui.value.sync.StringSyncValue;
+import com.cleanroommc.modularui.widget.ParentWidget;
+import com.cleanroommc.modularui.widgets.ButtonWidget;
+import com.cleanroommc.modularui.widgets.PagedWidget;
+import com.cleanroommc.modularui.widgets.TextWidget;
+import com.cleanroommc.modularui.widgets.layout.Flow;
+import com.cleanroommc.modularui.widgets.slot.ItemSlot;
+import com.cleanroommc.modularui.widgets.slot.ModularSlot;
+import com.gtlinepack.common.machine.LineModule;
+import com.gtlinepack.common.machine.PatternInfo;
+import com.gtlinepack.common.machine.hatches.MTEHatchLinePackAdvBus;
+
+import gregtech.api.enums.GTValues;
+import gregtech.common.gui.modularui.hatch.base.MTEHatchBaseGui;
+
+/**
+ * 高级模块仓界面（8-01）：**一页 = 一台机器**（PagedWidget 翻页）。
+ * 头部：机器槽 + 机器名 + 电压/并行（整台共享）；
+ * 页内 4 条配方行（自上而下轮转）：[样板][辅助][电路][启停][状态][配方摘要]。
+ */
+public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
+
+    private static final int S = 18;
+    private static final int HEADER_H = 20;
+    private static final int ROWS = MTEHatchLinePackAdvBus.PATTERNS_PER_MACHINE;
+    private static final int PAGE_H = HEADER_H + 8 + ROWS * (S + 2);
+    private static final int BOARD_WIDTH = 280;
+
+    private int clientVoltCap = 14;
+    private final IntSyncValue[] enSync = new IntSyncValue[MTEHatchLinePackAdvBus.MAX_MODULES];
+    private final IntSyncValue[] voltSync = new IntSyncValue[MTEHatchLinePackAdvBus.MAX_MODULES];
+    private final IntSyncValue[] paraSync = new IntSyncValue[MTEHatchLinePackAdvBus.MAX_MODULES];
+    private final String[] pushedDiag = new String[MTEHatchLinePackAdvBus.MAX_MODULES];
+    private final String[] pushedPower = new String[MTEHatchLinePackAdvBus.MAX_MODULES];
+    private final int[] pushedRuntime = new int[MTEHatchLinePackAdvBus.MAX_MODULES];
+
+    private final ItemStack[] cachedPatStack = new ItemStack[MTEHatchLinePackAdvBus.MAX_MODULES];
+    private final PatternInfo[] cachedPatInfo = new PatternInfo[MTEHatchLinePackAdvBus.MAX_MODULES];
+
+    private final CircuitSlotHandler circuitHandler;
+
+    public LinePackAdvBusGui(MTEHatchLinePackAdvBus hatch) {
+        super(hatch);
+        this.circuitHandler = new CircuitSlotHandler(hatch);
+    }
+
+    @Override
+    protected void registerSyncValues(PanelSyncManager syncManager) {
+        super.registerSyncValues(syncManager);
+        syncManager.registerSlotGroup("gtlp_adv_machines", 1);
+        syncManager.registerSlotGroup("gtlp_adv_patterns", 1);
+        syncManager.registerSlotGroup("gtlp_adv_aux", 1);
+        for (int i = 0; i < machine.moduleCount; i++) {
+            final int line = i;
+            IntSyncValue en = new IntSyncValue(() -> machine.moduleEnabled[line] ? 1 : 0, v -> {
+                machine.moduleEnabled[line] = v != 0;
+                markDirty();
+            }).allowC2S();
+            enSync[i] = en;
+            syncManager.syncValue("gtlp_adv_en_" + i, en);
+
+            IntSyncValue volt = new IntSyncValue(() -> machine.moduleVoltage[line], v -> {
+                int base = machine.machineOf(line) * ROWS;
+                for (int k = 0; k < ROWS && base + k < machine.moduleCount; k++) machine.moduleVoltage[base + k] = v;
+                markDirty();
+            }).allowC2S();
+            voltSync[i] = volt;
+            syncManager.syncValue("gtlp_adv_volt_" + i, volt);
+
+            IntSyncValue para = new IntSyncValue(() -> machine.moduleParallel[line], v -> {
+                int base = machine.machineOf(line) * ROWS;
+                for (int k = 0; k < ROWS && base + k < machine.moduleCount; k++)
+                    machine.moduleParallel[base + k] = Math.min(256, Math.max(1, v));
+                markDirty();
+            }).allowC2S();
+            paraSync[i] = para;
+            syncManager.syncValue("gtlp_adv_para_" + i, para);
+
+            StringSyncValue di = new StringSyncValue(
+                () -> pushedDiag[line] == null ? "" : pushedDiag[line],
+                v -> pushedDiag[line] = v,
+                () -> machine.clientModuleDiag[line] == null ? "" : machine.clientModuleDiag[line],
+                v -> {});
+            syncManager.syncValue("gtlp_adv_diag_" + i, di);
+
+            StringSyncValue pi = new StringSyncValue(
+                () -> pushedPower[line] == null ? "" : pushedPower[line],
+                v -> pushedPower[line] = v,
+                () -> machine.clientPowerInfo[line] == null ? "" : machine.clientPowerInfo[line],
+                v -> {});
+            syncManager.syncValue("gtlp_adv_power_" + i, pi);
+
+            IntSyncValue rt = new IntSyncValue(
+                () -> pushedRuntime[line],
+                v -> pushedRuntime[line] = v,
+                () -> machine.clientRuntimeState[line],
+                v -> {});
+            syncManager.syncValue("gtlp_adv_rt_" + i, rt);
+        }
+        IntSyncValue cap = new IntSyncValue(
+            () -> clientVoltCap,
+            v -> clientVoltCap = v,
+            () -> machine.clientVoltageCap,
+            v -> {});
+        syncManager.syncValue("gtlp_adv_voltcap", cap);
+    }
+
+    private void markDirty() {
+        if (
+            machine.getBaseMetaTileEntity() != null && !machine.getBaseMetaTileEntity()
+                .isClientSide()
+        ) machine.getBaseMetaTileEntity()
+            .markDirty();
+    }
+
+    @Override
+    protected ParentWidget<?> createContentSection(ModularPanel panel, PanelSyncManager syncManager) {
+        ParentWidget<?> content = super.createContentSection(panel, syncManager);
+        int machines = machine.machines();
+
+        PagedWidget<?> pager = new PagedWidget<>();
+        PagedWidget.Controller controller = new PagedWidget.Controller();
+        pager.size(BOARD_WIDTH, PAGE_H)
+            .controller(controller)
+            .initialPage(Math.max(0, Math.min(machines - 1, machine.clientPage)))
+            .onPageChange(page -> machine.clientPage = page);
+        for (int p = 0; p < machines; p++) {
+            pager.addPage(createMachinePage(p, syncManager));
+        }
+
+        ParentWidget<?> board = new ParentWidget<>().width(BOARD_WIDTH)
+            .height(PAGE_H + 20)
+            .left(0)
+            .top(4);
+        board.child(
+            pager.left(0)
+                .top(0));
+        Flow pageRow = Flow.row()
+            .coverChildrenHeight()
+            .width(90)
+            .left(BOARD_WIDTH - 92)
+            .top(PAGE_H + 2);
+        pageRow.child(
+            new ButtonWidget<>().size(14, 14)
+                .onMouseTapped(b -> {
+                    controller.setPage(machine.clientPage - 1);
+                    return true;
+                })
+                .child(new TextWidget<>("§f◀")));
+        pageRow.child(
+            new ButtonWidget<>().size(14, 14)
+                .onMouseTapped(b -> {
+                    controller.setPage(machine.clientPage + 1);
+                    return true;
+                })
+                .child(new TextWidget<>("§f▶")));
+        pageRow.child(
+            new TextWidget<>(IKey.dynamic(() -> "§f" + (machine.clientPage + 1) + " §8/ §f" + machines + " 号机"))
+                .marginLeft(4));
+        board.child(pageRow);
+        content.child(board);
+        return content;
+    }
+
+    private ParentWidget<?> createMachinePage(int machineIdx, PanelSyncManager syncManager) {
+        ParentWidget<?> page = new ParentWidget<>().size(BOARD_WIDTH, PAGE_H);
+        final int firstLine = machineIdx * ROWS;
+
+        // 头部：机器槽（4 行共用同一槽，取首行）+ 名称 + 电压/并行
+        page.child(
+            new ItemSlot().size(S, S)
+                .left(0)
+                .top(0)
+                .slot(
+                    new ModularSlot(machine.getInventoryHandler(), machine.moduleSlot(firstLine))
+                        .slotGroup("gtlp_adv_machines"))
+                .tooltipDynamic(tt -> appendDiagTooltip(tt, firstLine)));
+        page.child(
+            new TextWidget<>(IKey.dynamic(() -> machineText(machineIdx))).left(S + 3)
+                .top(4)
+                .width(74));
+        buildStepper(page, firstLine);
+
+        for (int k = 0; k < ROWS; k++) {
+            final int line = firstLine + k;
+            if (line >= machine.moduleCount) break;
+            int y = HEADER_H + 4 + k * (S + 2);
+            page.child(
+                new TextWidget<>("§f" + (k + 1)).size(10, S)
+                    .left(2)
+                    .top(y)
+                    .textAlign(Alignment.Center));
+            page.child(
+                new ItemSlot().size(S, S)
+                    .left(14)
+                    .top(y)
+                    .slot(
+                        new ModularSlot(machine.getInventoryHandler(), machine.patternSlot(line))
+                            .slotGroup("gtlp_adv_patterns"))
+                    .tooltipDynamic(tt -> appendDiagTooltip(tt, line)));
+            page.child(
+                new ItemSlot().size(S, S)
+                    .left(34)
+                    .top(y)
+                    .slot(
+                        new ModularSlot(machine.getInventoryHandler(), machine.auxSlot(line)).slotGroup("gtlp_adv_aux"))
+                    .tooltipDynamic(tt -> tt.addLine("§f辅助槽：不消耗输入（模具/催化）参与精确匹配")));
+            page.child(
+                new CircuitSelectorWidget(machine, line, circuitHandler, syncManager).left(54)
+                    .top(y));
+            page.child(
+                new ButtonWidget<>().size(14, 14)
+                    .left(74)
+                    .top(y + 2)
+                    .onMouseTapped(b -> {
+                        if (enSync[line] != null)
+                            enSync[line].setValue(machine.moduleEnabled[line] ? 0 : 1, true, true);
+                        return true;
+                    })
+                    .overlay(IKey.dynamic(() -> machine.moduleEnabled[line] ? "§a开" : "§c关"))
+                    .tooltipDynamic(tt -> tt.addLine("§f启用/停用该配方")));
+            page.child(
+                new TextWidget<>(IKey.dynamic(() -> statusText(line))).size(30, S)
+                    .left(90)
+                    .top(y + 1)
+                    .textAlign(Alignment.CenterLeft)
+                    .tooltipDynamic(tt -> appendDiagTooltip(tt, line)));
+            page.child(
+                new TextWidget<>(IKey.dynamic(() -> recipeText(line))).size(BOARD_WIDTH - 124, S)
+                    .left(124)
+                    .top(y + 1)
+                    .textAlign(Alignment.CenterLeft)
+                    .tooltipDynamic(tt -> appendDiagTooltip(tt, line)));
+        }
+        return page;
+    }
+
+    private void buildStepper(ParentWidget<?> page, int firstLine) {
+        page.child(
+            new TextWidget<>(IKey.dynamic(() -> voltText(firstLine))).size(44, 10)
+                .left(100)
+                .top(1));
+        page.child(
+            new ButtonWidget<>().size(10, 10)
+                .left(145)
+                .top(1)
+                .onMouseTapped(b -> {
+                    adjust(firstLine, 1);
+                    return true;
+                })
+                .overlay(IKey.str("+")));
+        page.child(
+            new ButtonWidget<>().size(10, 10)
+                .left(156)
+                .top(1)
+                .onMouseTapped(b -> {
+                    adjust(firstLine, -1);
+                    return true;
+                })
+                .overlay(IKey.str("-")));
+        page.child(
+            new TextWidget<>(IKey.dynamic(() -> paraText(firstLine))).size(44, 10)
+                .left(100)
+                .top(10));
+        page.child(
+            new ButtonWidget<>().size(10, 10)
+                .left(145)
+                .top(10)
+                .onMouseTapped(b -> {
+                    adjustP(firstLine, 1);
+                    return true;
+                })
+                .overlay(IKey.str("+")));
+        page.child(
+            new ButtonWidget<>().size(10, 10)
+                .left(156)
+                .top(10)
+                .onMouseTapped(b -> {
+                    adjustP(firstLine, -1);
+                    return true;
+                })
+                .overlay(IKey.str("-")));
+        page.child(
+            new TextWidget<>(IKey.dynamic(() -> pushedPower[firstLine] == null ? "" : "§b" + pushedPower[firstLine]))
+                .size(118, 10)
+                .left(170)
+                .top(5));
+    }
+
+    private void adjust(int firstLine, int d) {
+        int v = Math.max(0, Math.min(clientVoltCap, machine.moduleVoltage[firstLine] + d));
+        for (int k = 0; k < ROWS && firstLine + k < machine.moduleCount; k++) machine.moduleVoltage[firstLine + k] = v;
+        markDirty();
+    }
+
+    private void adjustP(int firstLine, int d) {
+        int v = Math.max(1, Math.min(256, machine.moduleParallel[firstLine] + d));
+        for (int k = 0; k < ROWS && firstLine + k < machine.moduleCount; k++) machine.moduleParallel[firstLine + k] = v;
+        markDirty();
+    }
+
+    private String voltText(int line) {
+        int v = machine.moduleVoltage[line];
+        return v <= 0 ? "§f电压:自动" : "§f电压:" + GTValues.VN[Math.min(v, GTValues.VN.length - 1)];
+    }
+
+    private String paraText(int line) {
+        return "§f并行:" + machine.moduleParallel[line];
+    }
+
+    private String machineText(int machineIdx) {
+        ItemStack m = machine.getStackInSlot(machineIdx);
+        if (m == null) return "§f(空机器)";
+        return "§e" + clamp(m.getDisplayName(), 10);
+    }
+
+    private PatternInfo patInfo(int line) {
+        ItemStack p = machine.getStackInSlot(machine.patternSlot(line));
+        if (p != cachedPatStack[line]) {
+            cachedPatStack[line] = p;
+            cachedPatInfo[line] = p == null ? null : safeDecode(p);
+        }
+        return cachedPatInfo[line];
+    }
+
+    private PatternInfo safeDecode(ItemStack p) {
+        try {
+            return PatternInfo.decode(
+                p,
+                machine.getBaseMetaTileEntity() == null ? null
+                    : machine.getBaseMetaTileEntity()
+                        .getWorld());
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private String recipeText(int line) {
+        if (!machine.moduleEnabled[line]) return "§c已停用";
+        PatternInfo info = patInfo(line);
+        if (info == null) return "§f放样板/无法解析";
+        return "§f" + clamp(inOutSummary(info), 20);
+    }
+
+    private String inOutSummary(PatternInfo info) {
+        StringBuilder sb = new StringBuilder();
+        List<ItemStack> ii = info.itemInputs;
+        List<net.minecraftforge.fluids.FluidStack> fi = info.fluidInputs;
+        if (!ii.isEmpty()) sb.append("物")
+            .append(ii.size());
+        if (!fi.isEmpty()) {
+            if (sb.length() > 0) sb.append('+');
+            sb.append("液")
+                .append(fi.size());
+        }
+        sb.append("→");
+        if (!info.itemOutputs.isEmpty()) sb.append("物")
+            .append(info.itemOutputs.size());
+        if (!info.fluidOutputs.isEmpty()) {
+            if (!info.itemOutputs.isEmpty()) sb.append('+');
+            sb.append("液")
+                .append(info.fluidOutputs.size());
+        }
+        return sb.toString();
+    }
+
+    private String statusText(int line) {
+        int code = pushedRuntime[line];
+        if (code <= 0) return "§8-";
+        LineModule.State[] all = LineModule.State.values();
+        LineModule.State st = all[Math.min(code / 100, all.length - 1)];
+        int pct = code % 100;
+        switch (st) {
+            case RUNNING:
+                return "§a" + pct + "%";
+            case STARVED:
+                return "§c缺料";
+            case NO_POWER:
+                return "§6缺电";
+            case NO_OUTPUT:
+                return "§6缺输出";
+            case OVERLOAD:
+                return "§6过载";
+            case IDLE:
+                return "§f等料";
+            case DISABLED:
+                return "§f停";
+            case MISMATCH:
+                return "§c✗";
+            case NO_RECIPE:
+                return "§f-";
+            default:
+                return "§8-";
+        }
+    }
+
+    private void appendDiagTooltip(RichTooltip tooltip, int line) {
+        String diag = pushedDiag[line];
+        if (diag == null || diag.isEmpty()) {
+            tooltip.addLine("§f(诊断待同步，稍候)");
+            return;
+        }
+        for (String l : diag.split("\n")) tooltip.addLine(l);
+        String pw = pushedPower[line];
+        if (pw != null && !pw.isEmpty()) tooltip.addLine("§b" + pw);
+    }
+
+    private static String clamp(String s, int max) {
+        return s.length() <= max ? s : s.substring(0, max) + "…";
+    }
+}

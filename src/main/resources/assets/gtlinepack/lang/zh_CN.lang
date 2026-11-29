@@ -14,3 +14,7 @@ gt.blockmachines.gtlinepack.controller_t3.tooltip=产线装箱主机 T3（IV）�
 gt.blockmachines.gtlinepack.module_bus_t1.tooltip=模块仓 T1 - 8 行模块。\n每行放一台 GT 机器 + 一个 AE2 编码样板，\n样板决定精确配方（按原数量）。\n电路/不消耗工具按行虚拟处理。\n不是普通输入总线。
 gt.blockmachines.gtlinepack.module_bus_t2.tooltip=模块仓 T2 - 16 行模块。\n每行放一台 GT 机器 + 一个 AE2 编码样板，\n样板决定精确配方（按原数量）。\n电路/不消耗工具按行虚拟处理。\n不是普通输入总线。
 gt.blockmachines.gtlinepack.module_bus_t3.tooltip=模块仓 T3 - 32 行模块。\n每行放一台 GT 机器 + 一个 AE2 编码样板，\n样板决定精确配方（按原数量）。\n电路/不消耗工具按行虚拟处理。\n不是普通输入总线。
+gt.blockmachines.gtlinepack.advbus_t1.name=高级模块仓 T1
+gt.blockmachines.gtlinepack.advbus_t2.name=高级模块仓 T2
+gt.blockmachines.gtlinepack.advbus_t3.name=高级模块仓 T3
+gt.blockmachines.gtlinepack.advbus.desc=高级模块仓：一台机器挂 4 条编码样板（配方队列）。\n界面一页 = 一台机器，4 条配方自上而下轮转：\n有料的先跑，同机同时只跑一条，跑完换下一条。\n电压/并行按整台机器设置。\nT1=2 机 / T2=4 机 / T3=6 机。
