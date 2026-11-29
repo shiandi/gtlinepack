@@ -28,8 +28,13 @@ public class Config {
     /** 每种缓存仓单结构数量上限（0=不限） */
     public static int cacheMaxPerStructure = 8;
 
+    public static File configFile;
+    public static Configuration configuration;
+
     public static void synchronizeConfiguration(File configFile) {
+        Config.configFile = configFile;
         Configuration configuration = new Configuration(configFile);
+        Config.configuration = configuration;
 
         greeting = configuration.getString("greeting", Configuration.CATEGORY_GENERAL, greeting, "How shall I greet?");
 

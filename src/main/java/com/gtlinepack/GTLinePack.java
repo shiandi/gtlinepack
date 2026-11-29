@@ -14,6 +14,7 @@ import cpw.mods.fml.common.event.FMLServerStartingEvent;
     modid = GTLinePack.MODID,
     version = Tags.VERSION,
     name = "GTLinePack",
+    guiFactory = "com.gtlinepack.client.GuiFactory",
     dependencies = "required-after:gregtech;after:appliedenergistics2;",
     acceptedMinecraftVersions = "[1.7.10]")
 public class GTLinePack {
