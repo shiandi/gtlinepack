@@ -62,6 +62,7 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
         syncManager.registerSlotGroup("gtlp_adv_machines", 1);
         syncManager.registerSlotGroup("gtlp_adv_patterns", 1);
         syncManager.registerSlotGroup("gtlp_adv_aux", 1);
+        syncManager.registerSlotGroup("gtlp_adv_tiers", 1);
         for (int i = 0; i < machine.moduleCount; i++) {
             final int line = i;
             IntSyncValue en = new IntSyncValue(() -> machine.moduleEnabled[line] ? 1 : 0, v -> {
@@ -115,6 +116,15 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
             () -> machine.clientVoltageCap,
             v -> {});
         syncManager.syncValue("gtlp_adv_voltcap", cap);
+    }
+
+    private String tierDesc(int line) {
+        ItemStack m = machine.getStackInSlot(machine.machineOf(line));
+        if (m == null) return "§f先放机器";
+        com.gtlinepack.common.machine.SpecialMachine sm = com.gtlinepack.common.machine.SpecialMachine
+            .of(com.gtlinepack.common.machine.MachineRecognition.resolve(m));
+        if (sm == com.gtlinepack.common.machine.SpecialMachine.NONE) return "§f普通机器无需档位\n§7(高炉/化工厂等放线圈或管道方块)";
+        return sm.describe(machine.getStackInSlot(machine.tierSlot(line)));
     }
 
     private void markDirty() {
@@ -191,6 +201,17 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
             new TextWidget<>(IKey.dynamic(() -> machineText(machineIdx))).left(S + 3)
                 .top(4)
                 .width(74));
+        // 档位槽（特殊多方块：线圈/管道）
+        page.child(
+            new ItemSlot().size(S, S)
+                .left(80)
+                .top(0)
+                .slot(
+                    new ModularSlot(machine.getInventoryHandler(), machine.tierSlot(firstLine))
+                        .slotGroup("gtlp_adv_tiers"))
+                .tooltipDynamic(
+                    tt -> tt.addLine("§b档位槽")
+                        .addLine(tierDesc(firstLine))));
         buildStepper(page, firstLine);
 
         for (int k = 0; k < ROWS; k++) {
@@ -250,11 +271,11 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
     private void buildStepper(ParentWidget<?> page, int firstLine) {
         page.child(
             new TextWidget<>(IKey.dynamic(() -> voltText(firstLine))).size(44, 10)
-                .left(100)
+                .left(112)
                 .top(1));
         page.child(
             new ButtonWidget<>().size(10, 10)
-                .left(145)
+                .left(157)
                 .top(1)
                 .onMouseTapped(b -> {
                     adjust(firstLine, 1);
@@ -263,7 +284,7 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
                 .overlay(IKey.str("+")));
         page.child(
             new ButtonWidget<>().size(10, 10)
-                .left(156)
+                .left(168)
                 .top(1)
                 .onMouseTapped(b -> {
                     adjust(firstLine, -1);
@@ -272,11 +293,11 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
                 .overlay(IKey.str("-")));
         page.child(
             new TextWidget<>(IKey.dynamic(() -> paraText(firstLine))).size(44, 10)
-                .left(100)
+                .left(112)
                 .top(10));
         page.child(
             new ButtonWidget<>().size(10, 10)
-                .left(145)
+                .left(157)
                 .top(10)
                 .onMouseTapped(b -> {
                     adjustP(firstLine, 1);
@@ -285,7 +306,7 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
                 .overlay(IKey.str("+")));
         page.child(
             new ButtonWidget<>().size(10, 10)
-                .left(156)
+                .left(168)
                 .top(10)
                 .onMouseTapped(b -> {
                     adjustP(firstLine, -1);
@@ -295,7 +316,7 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
         page.child(
             new TextWidget<>(IKey.dynamic(() -> pushedPower[firstLine] == null ? "" : "§b" + pushedPower[firstLine]))
                 .size(118, 10)
-                .left(170)
+                .left(184)
                 .top(5));
     }
 

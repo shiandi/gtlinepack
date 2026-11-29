@@ -32,6 +32,8 @@ public final class RecipeMatch {
         WAITING_CIRCUIT,
         /** 指定了电路号但没有配方匹配该电路。 */
         CIRCUIT_MISMATCH,
+        /** 特殊机器需要在档位槽放入线圈/管道方块。 */
+        NO_TIER,
         OK
     }
 
@@ -101,9 +103,17 @@ public final class RecipeMatch {
      */
     public static RecipeMatch match(PatternInfo info, IMetaTileEntity mte, World world, int circuitNumber,
         List<ItemStack> providedNonConsumed) {
+        return match(info, mte, world, circuitNumber, providedNonConsumed, SpecialMachine.NONE, -1);
+    }
+
+    public static RecipeMatch match(PatternInfo info, IMetaTileEntity mte, World world, int circuitNumber,
+        List<ItemStack> providedNonConsumed, SpecialMachine special, int tierValue) {
         if (info == null) return new RecipeMatch(Status.NO_PATTERN, null, null);
         RecipeMap<?> map = mapOf(info, mte);
         if (map == null) return new RecipeMatch(Status.NO_MAP, null, info.recipeMapHint);
+        final SpecialMachine spec = special == null ? SpecialMachine.NONE : special;
+        if (spec.mode != SpecialMachine.Mode.NONE && tierValue < 0)
+            return new RecipeMatch(Status.NO_TIER, null, map.unlocalizedName);
 
         // 机器类型一致性：单方块机器的配方池必须与解析出的配方池一致
         if (mte instanceof MTEBasicMachine basic) {
@@ -116,7 +126,10 @@ public final class RecipeMatch {
         // 1) 严格匹配：样板包含配方里所有不消耗输入
         for (GTRecipe recipe : map.getAllRecipes()) {
             if (recipe == null || recipe.mHidden) continue;
-            if (inputsMatch(recipe, info, false, providedNonConsumed) && outputsMatch(recipe, info)) {
+            if (
+                inputsMatch(recipe, info, false, providedNonConsumed) && outputsMatch(recipe, info)
+                    && spec.recipeAllowed(recipe, tierValue)
+            ) {
                 if (mte instanceof MTEBasicMachine basic) {
                     byte tier = GTUtility.getTier(recipe.mEUt);
                     if (tier > basic.mTier) {
@@ -130,7 +143,10 @@ public final class RecipeMatch {
         java.util.List<GTRecipe> relaxed = new java.util.ArrayList<>();
         for (GTRecipe recipe : map.getAllRecipes()) {
             if (recipe == null || recipe.mHidden) continue;
-            if (inputsMatch(recipe, info, true, providedNonConsumed) && outputsMatch(recipe, info)) {
+            if (
+                inputsMatch(recipe, info, true, providedNonConsumed) && outputsMatch(recipe, info)
+                    && spec.recipeAllowed(recipe, tierValue)
+            ) {
                 relaxed.add(recipe);
             }
         }

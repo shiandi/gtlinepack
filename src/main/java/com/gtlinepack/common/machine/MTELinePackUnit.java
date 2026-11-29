@@ -509,6 +509,16 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             sb.append("\n§c")
                 .append(mod.blockReason == null ? "缺输出" : mod.blockReason);
         }
+        if (
+            mod.special.mode != com.gtlinepack.common.machine.SpecialMachine.Mode.NONE || mod.special.runFluid != null
+        ) {
+            ItemStack tier = mod.bus.getStackInSlot(mod.bus.tierSlot(mod.row));
+            sb.append("\n§b档位: §f")
+                .append(mod.special.describe(tier));
+            if (mod.special.runFluid != null) sb.append("\n§b运行消耗: §f")
+                .append(mod.special.runFluidName())
+                .append("（按批扣）");
+        }
         gregtech.api.util.GTRecipe r = mod.match.recipe;
         int n = Math.max(1, mod.running ? mod.activeParallel : mod.parallel);
         sb.append("\n§b电力: §f")
@@ -621,6 +631,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     /** 重放 tryStart 的输入检查，返回第一个失败项（诊断用）。 */
     private String starveReason(LineModule mod) {
+        if (mod.blockReason != null && !mod.blockReason.isEmpty()) return mod.blockReason;
         if (!mod.matchOk()) return "无匹配配方";
         gregtech.api.util.GTRecipe r = mod.match.recipe;
         if (r.mInputs != null) {
@@ -1215,6 +1226,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     }
 
     private boolean tryStart(LineModule mod) {
+        mod.blockReason = null;
         gregtech.api.util.GTRecipe r = mod.match.recipe;
         // 1) 不消耗输入（与并行无关）
         if (r.mInputs != null) {
@@ -1223,9 +1235,20 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                 if (!hasNonConsumed(mod, in)) return markStarved(mod);
             }
         }
-        // 2) 并行 = 上限：按库存/电量自动降档（向下兼容，材料不足跑得起几份跑几份）
-        int n = achievableParallel(mod, r, Math.max(1, mod.parallel));
+        // 2) 并行 = 上限：档位并行帽 + 按库存/电量自动降档（材料不足跑得起几份跑几份）
+        int capP = Math.min(Math.max(1, mod.parallel), mod.special.parallelCap(mod.tierValue));
+        int n = achievableParallel(mod, r, capP);
         if (n < 1) return markStarved(mod);
+        // 2.5) 运行流体（炽焱/凛冰）：按本批时长一次性扣，缺则暂停
+        final int runAmt = mod.special.runFluidAmountFor(mod.duration);
+        if (runAmt > 0) {
+            FluidStack runNeed = new FluidStack(mod.special.runFluid, runAmt);
+            if (!consumeInputFluid(runNeed, true)) {
+                mod.state = LineModule.State.STARVED;
+                mod.blockReason = "缺运行液: " + mod.special.runFluidName() + "×" + runAmt + "mB";
+                return false;
+            }
+        }
         if (mod.euPerTickBase > 0 && maxEU > 0) {
             long budget = maxEU - currentDraw;
             if (budget < mod.euPerTickBase) {
@@ -1262,6 +1285,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                 consumeInputFluid(need, false);
             }
         }
+        if (runAmt > 0) consumeInputFluid(new FluidStack(mod.special.runFluid, runAmt), false);
         mod.running = true;
         mod.progress = 0;
         if (mod.duration <= 0) mod.duration = Math.max(1, r.mDuration);

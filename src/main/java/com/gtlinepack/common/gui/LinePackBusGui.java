@@ -102,6 +102,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         syncManager.registerSlotGroup("gtlinepack_modules", 1);
         syncManager.registerSlotGroup("gtlinepack_patterns", 1);
         syncManager.registerSlotGroup("gtlinepack_aux", 1);
+        syncManager.registerSlotGroup("gtlinepack_tiers", 1);
         for (int i = 0; i < machine.moduleCount; i++) {
             final int index = i;
             IntSyncValue en = new IntSyncValue(() -> machine.moduleEnabled[index] ? 1 : 0, value -> {
@@ -793,11 +794,29 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 .top(y));
         block.child(
             new TextWidget<>(IKey.dynamic(() -> pushedPowerInfo[index] == null ? "" : pushedPowerInfo[index]))
-                .width(BOARD_WIDTH - 170)
+                .width(BOARD_WIDTH - 170 - 22)
                 .height(SLOT_SIZE)
                 .left(170)
                 .top(y)
                 .textAlign(Alignment.CenterLeft));
+        // 第 3 行最右：档位槽（线圈/管道方块，特殊多方块用；普通机器可空）
+        block.child(
+            new ItemSlot().size(SLOT_SIZE, SLOT_SIZE)
+                .left(BOARD_WIDTH - SLOT_SIZE)
+                .top(y)
+                .slot(new ModularSlot(machine.inventoryHandler, machine.tierSlot(index)).slotGroup("gtlinepack_tiers"))
+                .tooltipDynamic(
+                    tt -> tt.addLine("§b档位槽")
+                        .addLine(tierDesc(index))));
+    }
+
+    private String tierDesc(int index) {
+        ItemStack m = viewMachine(index);
+        if (m == null) return "§f先放机器";
+        com.gtlinepack.common.machine.SpecialMachine sm = com.gtlinepack.common.machine.SpecialMachine
+            .of(MachineRecognition.resolve(m));
+        if (sm == com.gtlinepack.common.machine.SpecialMachine.NONE) return "§f普通机器无需档位\n§7(高炉/化工厂等放线圈或管道方块)";
+        return sm.describe(machine.getStackInSlot(machine.tierSlot(index)));
     }
 
     private ButtonWidget<?> stepButton(int index, int delta, boolean voltage) {

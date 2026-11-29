@@ -61,8 +61,8 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
 
     /** 按总槽数反推档位配置（newMetaEntity 拷贝时用）。 */
     public static int[] cfgFromTotal(int total) {
-        if (total == 50) return tierCfg(2);
-        if (total == 98) return tierCfg(3);
+        if (total == 50 || total == 66) return tierCfg(2);
+        if (total == 98 || total == 130) return tierCfg(3);
         return tierCfg(1);
     }
 
@@ -104,7 +104,7 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
 
     /** 通用注册构造：高级仓子类传入自定义几何 cfg = (moduleCount, patternBase, auxBase, totalSlots)。 */
     protected MTEHatchLinePackBus(int aID, String aName, String aNameRegional, int tier, int[] cfg) {
-        super(aID, aName, aNameRegional, 1, cfg[3]);
+        super(aID, aName, aNameRegional, 1, cfg[3] + cfg[0]);
         moduleCount = cfg[0];
         patternBase = cfg[1];
         auxBase = cfg[2];
@@ -117,7 +117,7 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
 
     /** 通用拷贝构造（newMetaEntity）。 */
     protected MTEHatchLinePackBus(String aName, int tier, String[] aDescription, ITexture[][][] aTextures, int[] cfg) {
-        super(aName, 1, cfg[3], aDescription, aTextures);
+        super(aName, 1, cfg[3] + cfg[0], aDescription, aTextures);
         moduleCount = cfg[0];
         patternBase = cfg[1];
         auxBase = cfg[2];
@@ -163,6 +163,7 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     @Override
     public int getSlotLimit(int slot) {
         if (slot < auxBase + moduleCount) return 1;
+        if (slot >= totalSlots) return 1;
         return super.getSlotLimit(slot);
     }
 
@@ -190,7 +191,8 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
     /** 0..29（机器/样板/辅助）为有效槽；30/31 保留。 */
     @Override
     public boolean isValidSlot(int aIndex) {
-        return aIndex >= 0 && aIndex < auxBase + moduleCount;
+        return aIndex >= 0 && aIndex < auxBase + moduleCount
+            || aIndex >= totalSlots && aIndex < totalSlots + moduleCount;
     }
 
     @Override
@@ -206,6 +208,10 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
         if (aIndex < auxBase + moduleCount) {
             // 辅助槽：放"不消耗输入"（模具/电路等），用于配方精确匹配
             return aStack != null;
+        }
+        if (aIndex >= totalSlots) {
+            // 档位槽：只收线圈/管道/聚变线圈等档位方块
+            return com.gtlinepack.common.machine.SpecialMachine.isTierItem(aStack);
         }
         return false;
     }
@@ -260,5 +266,10 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
 
     public int auxSlot(int index) {
         return auxBase + index;
+    }
+
+    /** 档位槽（阶段九）：每行末尾追加一格，放线圈/管道方块定档。 */
+    public int tierSlot(int index) {
+        return totalSlots + index;
     }
 }

@@ -53,11 +53,14 @@ public final class LineModule {
     public final int row;
 
     /** 配置缓存引用（变化时重解析）。 */
-    ItemStack lastMachine, lastPattern, lastAux;
+    ItemStack lastMachine, lastPattern, lastAux, lastTier;
     int lastCircuit;
     boolean lastEnabled;
 
     public IMetaTileEntity machineMte;
+    /** 阶段九：特殊机器适配（线圈档位/运行流体）。 */
+    public SpecialMachine special = SpecialMachine.NONE;
+    public int tierValue = -1;
     public RecipeMatch match;
     public State state = State.EMPTY;
 
@@ -96,6 +99,7 @@ public final class LineModule {
         ItemStack m = bus.getStackInSlot(bus.moduleSlot(row));
         ItemStack p = bus.getStackInSlot(bus.patternSlot(row));
         ItemStack a = bus.getStackInSlot(bus.auxSlot(row));
+        ItemStack t = bus.getStackInSlot(bus.tierSlot(row));
         int c = bus.moduleCircuit[row];
         boolean e = bus.moduleEnabled[row];
         int v = bus.moduleVoltage[row];
@@ -103,6 +107,7 @@ public final class LineModule {
         if (
             m == lastMachine && p == lastPattern
                 && a == lastAux
+                && t == lastTier
                 && c == lastCircuit
                 && e == lastEnabled
                 && v == lastVoltage
@@ -113,6 +118,7 @@ public final class LineModule {
         lastMachine = m;
         lastPattern = p;
         lastAux = a;
+        lastTier = t;
         lastCircuit = c;
         lastEnabled = e;
         lastVoltage = v;
@@ -128,7 +134,9 @@ public final class LineModule {
             stop();
             return true;
         }
-        match = RecipeMatch.match(info, machineMte, world, c, listOf(a));
+        special = SpecialMachine.of(machineMte);
+        tierValue = special.readTierValue(t);
+        match = RecipeMatch.match(info, machineMte, world, c, listOf(a), special, tierValue);
         if (!e) {
             // 停用：保留匹配结果（产物仍按"下游需要"入缓存），但禁止启动
             state = State.DISABLED;
