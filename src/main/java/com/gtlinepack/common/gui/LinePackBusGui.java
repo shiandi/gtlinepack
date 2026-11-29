@@ -73,6 +73,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private final CircuitSlotHandler circuitHandler;
     private final IntSyncValue[] enabledSync = new IntSyncValue[MTEHatchLinePackBus.MAX_MODULES];
     private final StringSyncValue[] poolSync = new StringSyncValue[MTEHatchLinePackBus.MAX_MODULES];
+    private final ButtonWidget<?>[] poolButtons = new ButtonWidget<?>[MTEHatchLinePackBus.MAX_MODULES];
     private final java.util.List<String>[] poolOptions = new java.util.List[MTEHatchLinePackBus.MAX_MODULES];
     private final IntSyncValue[] voltageSync = new IntSyncValue[MTEHatchLinePackBus.MAX_MODULES];
     private final IntSyncValue[] parallelSync = new IntSyncValue[MTEHatchLinePackBus.MAX_MODULES];
@@ -589,6 +590,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     }
 
     private String matchStatusText(int module) {
+        if (!machine.isHosted()) return "§e未成型";
         int code = pushedRuntime[module];
         if (code > 0) {
             com.gtlinepack.common.machine.LineModule.State[] all = com.gtlinepack.common.machine.LineModule.State
@@ -835,19 +837,20 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                 .top(y)
                 .textAlign(Alignment.CenterLeft));
         // 池切换按钮：自动 → 候选池1 → 候选池2 …（样板无静态池/多模式机器用）
-        block.child(
-            new ButtonWidget<>().size(14, SLOT_SIZE)
-                .left(170)
-                .top(y)
-                .onMouseTapped(b -> {
-                    cyclePool(index);
-                    return true;
-                })
-                .child(
-                    new TextWidget<>(IKey.dynamic(() -> poolLabel(index))).width(14)
-                        .height(SLOT_SIZE)
-                        .textAlign(Alignment.Center))
-                .tooltipDynamic(tt -> poolTooltip(tt, index)));
+        ButtonWidget<?> poolBtn = new ButtonWidget<>().size(14, SLOT_SIZE)
+            .left(170)
+            .top(y)
+            .onMouseTapped(b -> {
+                cyclePool(index);
+                return true;
+            })
+            .child(
+                new TextWidget<>(IKey.dynamic(() -> poolLabel(index))).width(14)
+                    .height(SLOT_SIZE)
+                    .textAlign(Alignment.Center))
+            .tooltipDynamic(tt -> poolTooltip(tt, index));
+        poolButtons[index] = poolBtn;
+        block.child(poolBtn);
         // 第 3 行最右：档位槽（线圈/管道方块，特殊多方块用；普通机器可空）
         block.child(
             new ItemSlot().size(SLOT_SIZE, SLOT_SIZE)

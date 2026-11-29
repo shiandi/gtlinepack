@@ -46,6 +46,7 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
     private final String[] pushedPower = new String[MTEHatchLinePackAdvBus.MAX_MODULES];
     private final int[] pushedRuntime = new int[MTEHatchLinePackAdvBus.MAX_MODULES];
     private final StringSyncValue[] poolSync = new StringSyncValue[MTEHatchLinePackAdvBus.MAX_MODULES];
+    private final ButtonWidget<?>[] poolButtons = new ButtonWidget<?>[MTEHatchLinePackAdvBus.MAX_MODULES];
     @SuppressWarnings("unchecked")
     private final java.util.List<String>[] poolOptions = new java.util.List[MTEHatchLinePackAdvBus.MAX_MODULES];
 
@@ -172,6 +173,7 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
         machine.modulePool[line] = next; // 本地立即生效，悬停提示即时刷新
         if (poolSync[line] != null) poolSync[line].setValue(next == null ? "" : next);
         poolOptions[line] = null;
+        if (poolButtons[line] != null) poolButtons[line].markTooltipDirty();
     }
 
     private String poolLabel(int line) {
@@ -353,19 +355,20 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
                     .top(y + 1)
                     .textAlign(Alignment.CenterLeft)
                     .tooltipDynamic(tt -> appendDiagTooltip(tt, line)));
-            page.child(
-                new ButtonWidget<>().size(12, S)
-                    .left(124)
-                    .top(y)
-                    .onMouseTapped(b -> {
-                        cyclePool(line);
-                        return true;
-                    })
-                    .child(
-                        new TextWidget<>(IKey.dynamic(() -> poolLabel(line))).width(12)
-                            .height(S)
-                            .textAlign(Alignment.Center))
-                    .tooltipDynamic(tt -> poolTooltip(tt, line)));
+            ButtonWidget<?> poolBtn = new ButtonWidget<>().size(12, S)
+                .left(124)
+                .top(y)
+                .onMouseTapped(b -> {
+                    cyclePool(line);
+                    return true;
+                })
+                .child(
+                    new TextWidget<>(IKey.dynamic(() -> poolLabel(line))).width(12)
+                        .height(S)
+                        .textAlign(Alignment.Center))
+                .tooltipDynamic(tt -> poolTooltip(tt, line));
+            poolButtons[line] = poolBtn;
+            page.child(poolBtn);
             page.child(
                 new TextWidget<>(IKey.dynamic(() -> recipeText(line))).size(BOARD_WIDTH - 140, S)
                     .left(140)
@@ -507,6 +510,7 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
     }
 
     private String statusText(int line) {
+        if (!machine.isHosted()) return "§e未成型";
         int code = pushedRuntime[line];
         if (code <= 0) {
             if (machine.getStackInSlot(machine.machineOf(line)) == null) return "§8-";
