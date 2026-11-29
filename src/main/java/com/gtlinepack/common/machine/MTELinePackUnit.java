@@ -840,21 +840,18 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     /** 流体消耗：GT 常规路径（输入仓，跨仓累计）→ 双输入仓累计兜底（跨槽拆取）。 */
     private boolean consumeInputFluid(FluidStack need, boolean simulate) {
         if (need == null || need.amount <= 0) return true;
-        // 精确统计可用量：流体缓存仓 + 跨所有输入仓的每个罐
-        int available = 0;
+        // ── 可用量合计：流体缓存仓 + GT 输入（getStoredFluids 含 ME 输入仓）+ 双输入仓 ──
+        int cacheAvail = 0;
         for (MTEHatchLinePackCache cache : mFluidCaches) {
-            available += cache.countFluid(need.getFluid());
+            cacheAvail += cache.countFluid(need.getFluid());
         }
-        for (MTEHatchInput hatch : mInputHatches) {
-            if (hatch == null || !hatch.isValid()) continue;
-            FluidTankInfo[] infos = hatch.getTankInfo(ForgeDirection.UNKNOWN);
-            if (infos == null) continue;
-            for (FluidTankInfo info : infos) {
-                if (info != null && info.fluid != null && info.fluid.getFluid() == need.getFluid()) {
-                    available += info.fluid.amount;
-                }
+        int gtAvail = 0;
+        try {
+            for (FluidStack st : getStoredFluids()) {
+                if (st != null && st.getFluid() == need.getFluid()) gtAvail += st.amount;
             }
-        }
+        } catch (Throwable ignored) {}
+        int dualAvail = 0;
         for (IDualInputHatch hatch : mDualInputHatches) {
             if (hatch == null || !hatch.supportsFluids()) continue;
             java.util.Iterator<? extends IDualInputInventory> it = hatch.inventories();
@@ -863,29 +860,27 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                     .getFluidInputs();
                 if (fs == null) continue;
                 for (FluidStack f : fs) {
-                    if (f != null && f.getFluid() == need.getFluid()) available += f.amount;
+                    if (f != null && f.getFluid() == need.getFluid()) dualAvail += f.amount;
                 }
             }
         }
-        if (available >= need.amount) {
-            if (simulate) return true;
-            int remaining = need.amount;
-            // 0) 缓存仓最先消耗（腾出中转空间）
-            for (MTEHatchLinePackCache cache : mFluidCaches) {
-                if (remaining <= 0) break;
-                remaining -= cache.drainFluid(need.getFluid(), remaining, true);
+        int available = cacheAvail + gtAvail + dualAvail;
+        if (available < need.amount) return false;
+        if (simulate) return true;
+        // ── 执行：缓存最先 → GT 输入（depleteInput 原生支持 ME/普通罐跨罐）→ 双输入仓 ──
+        int remaining = need.amount;
+        for (MTEHatchLinePackCache cache : mFluidCaches) {
+            if (remaining <= 0) break;
+            remaining -= cache.drainFluid(need.getFluid(), remaining, true);
+        }
+        if (remaining > 0) {
+            FluidStack gtNeed = new FluidStack(need.getFluid(), remaining);
+            if (depleteInput(gtNeed, true)) {
+                depleteInput(gtNeed, false);
+                remaining = 0;
             }
-            for (MTEHatchInput hatch : mInputHatches) {
-                if (remaining <= 0) break;
-                if (hatch == null || !hatch.isValid()) continue;
-                int guard = 32;
-                while (remaining > 0 && guard-- > 0) {
-                    FluidStack drained = hatch
-                        .drain(ForgeDirection.UNKNOWN, new FluidStack(need.getFluid(), remaining), true);
-                    if (drained == null || drained.amount <= 0 || drained.getFluid() != need.getFluid()) break;
-                    remaining -= drained.amount;
-                }
-            }
+        }
+        if (remaining > 0) {
             for (IDualInputHatch hatch : mDualInputHatches) {
                 if (remaining <= 0) break;
                 if (hatch == null || !hatch.supportsFluids()) continue;
@@ -903,10 +898,8 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                     }
                 }
             }
-            return remaining <= 0;
         }
-        // 物理罐不足：回退 GT（覆盖 ME 流体仓 / 流体单元），simulate 与 execute 一致
-        return depleteInput(need, simulate);
+        return remaining <= 0;
     }
 
     private void syncModules(World world) {

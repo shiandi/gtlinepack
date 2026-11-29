@@ -132,8 +132,22 @@ public class MTEHatchLinePackCache extends MTEHatch {
         return new MTEHatchLinePackCache(mName, cacheTier, isFluid, mDescriptionArray, mTextures);
     }
 
+    /** MTEHatch 基类右键不开界面（数据棒逻辑在子类），这里显式打开 GUI。 */
+    @Override
+    public boolean onRightclick(IGregTechTileEntity aBaseMetaTileEntity,
+        net.minecraft.entity.player.EntityPlayer aPlayer) {
+        openGui(aPlayer);
+        return true;
+    }
+
     @Override
     public boolean useMui2() {
+        return true;
+    }
+
+    /** 不依赖 GT 全局 MUI2 开关，强制走 buildUI（MUI2）。 */
+    @Override
+    protected boolean forceUseMui2() {
         return true;
     }
 
