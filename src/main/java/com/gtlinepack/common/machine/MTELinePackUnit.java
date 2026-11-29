@@ -712,6 +712,23 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                         .append("=")
                         .append(in.amount)
                         .append(ok ? "§a✓" : "§c✗");
+                    if (!ok) {
+                        int ca = 0;
+                        for (MTEHatchLinePackCache c2 : mFluidCaches) {
+                            ca += c2.countFluid(in.getFluid());
+                        }
+                        int ga = 0;
+                        try {
+                            for (FluidStack st2 : getStoredFluids()) {
+                                if (st2 != null && st2.getFluid() == in.getFluid()) ga += st2.amount;
+                            }
+                        } catch (Throwable ignored) {}
+                        st.append("§8(缓存")
+                            .append(ca)
+                            .append("/输入")
+                            .append(ga)
+                            .append(')');
+                    }
                 }
             }
             int itemIn = mod.match.recipe.mInputs == null ? 0 : mod.match.recipe.mInputs.length;
