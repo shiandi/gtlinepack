@@ -200,9 +200,8 @@ public class CommandGTLinePack extends CommandBase {
                 return;
             }
             if (sub.equals("encoder")) {
-                int eid = com.gtlinepack.common.machine.hatches.MTEPatternEncoder.assignedId;
-                if (eid >= 0) player.inventory
-                    .addItemStackToInventory(new ItemStack(gregtech.api.GregTechAPI.sBlockMachines, 1, eid));
+                player.inventory.addItemStackToInventory(
+                    new ItemStack(com.gtlinepack.common.block.BlockPatternEncoder.instance, 1));
                 player.addChatMessage(new ChatComponentText("GTLinePack: 已发放 样板编码台"));
                 return;
             }

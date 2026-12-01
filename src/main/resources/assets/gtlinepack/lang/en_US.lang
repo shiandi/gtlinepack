@@ -27,3 +27,5 @@ gtlinepack.structure.missing_energy=Missing Energy Hatch
 gtlinepack.structure.missing_maintenance=Missing Maintenance Hatch
 gtlinepack.structure.missing_module_bus=Missing Module Bus / Advanced Module Bus
 gtlinepack.structure.bus_tier=Module bus tier exceeds host support
+
+tile.gtlinepack.pattern_encoder.name=Pattern Encoder

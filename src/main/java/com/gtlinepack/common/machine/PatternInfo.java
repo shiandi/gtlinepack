@@ -104,6 +104,30 @@ public final class PatternInfo {
         }
     }
 
+    /** 编码台用：直接由输入/输出列表写卡。 */
+    public static void writeCardFromIO(ItemStack card, List<ItemStack> in, List<ItemStack> out, String pool) {
+        NBTTagCompound root = card.hasTagCompound() ? card.getTagCompound() : new NBTTagCompound();
+        NBTTagCompound tag = new NBTTagCompound();
+        if (pool != null) tag.setString("pool", pool);
+        tag.setTag("inItems", writeItemList(in));
+        tag.setTag("outItems", writeItemList(out));
+        tag.setTag("inFluids", new NBTTagList());
+        tag.setTag("outFluids", new NBTTagList());
+        root.setTag("gtlpRecipe", tag);
+        card.setTagCompound(root);
+    }
+
+    private static NBTTagList writeItemList(List<ItemStack> list) {
+        NBTTagList l = new NBTTagList();
+        for (ItemStack st : list) {
+            if (st == null || st.stackSize <= 0) continue;
+            NBTTagCompound t = new NBTTagCompound();
+            st.writeToNBT(t);
+            l.appendTag(t);
+        }
+        return l;
+    }
+
     /** 把一条 GTRecipe 写入空白配方卡（编码台用）。 */
     public static void writeCard(ItemStack card, gregtech.api.util.GTRecipe recipe, String pool) {
         NBTTagCompound root = card.hasTagCompound() ? card.getTagCompound() : new NBTTagCompound();
