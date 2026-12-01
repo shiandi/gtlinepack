@@ -1,7 +1,6 @@
 package com.gtlinepack.client;
 
 import net.minecraft.client.gui.inventory.GuiContainer;
-import net.minecraft.item.ItemStack;
 
 import com.cleanroommc.modularui.screen.GuiContainerWrapper;
 import com.cleanroommc.modularui.screen.ModularPanel;
@@ -29,8 +28,34 @@ public class NEIEncoderOverlay implements IOverlayHandler {
 
     @Override
     public void overlayRecipe(GuiContainer gui, IRecipeHandler handler, int recipe, boolean shift) {
+        if (isEncoder(gui) && TilePatternEncoder.clientActive != null) {
+            fill(handler, recipe); // 编码台不是合成栏，直接填输入/输出，避免"合成栏大小不匹配"
+            return;
+        }
         com.cleanroommc.modularui.integration.nei.NEIModularUIConfig.overlayHandler
             .overlayRecipe(gui, handler, recipe, shift);
+    }
+
+    @Override
+    public boolean canFillCraftingGrid(GuiContainer gui, IRecipeHandler handler, int recipe) {
+        return isEncoder(gui) || com.cleanroommc.modularui.integration.nei.NEIModularUIConfig.overlayHandler
+            .canFillCraftingGrid(gui, handler, recipe);
+    }
+
+    private void fill(IRecipeHandler handler, int recipe) {
+        TilePatternEncoder te = TilePatternEncoder.clientActive;
+        for (int i = 0; i < 16; i++) {
+            te.in.setStackInSlot(i, null);
+            te.out.setStackInSlot(i, null);
+        }
+        int slot = 0;
+        for (PositionedStack ps : handler.getIngredientStacks(recipe)) {
+            if (ps == null || ps.item == null || slot >= 16) continue;
+            te.in.setStackInSlot(slot++, ps.item.copy());
+        }
+        PositionedStack res = handler.getResultStack(recipe);
+        if (res != null && res.item != null) te.out.setStackInSlot(0, res.item.copy());
+        te.markDirty();
     }
 
     @Override
@@ -40,19 +65,7 @@ public class NEIEncoderOverlay implements IOverlayHandler {
             return com.cleanroommc.modularui.integration.nei.NEIModularUIConfig.overlayHandler
                 .transferRecipe(gui, handler, recipe, button);
         }
-        for (int i = 0; i < 9; i++) {
-            te.in.setStackInSlot(i, null);
-            te.out.setStackInSlot(i, null);
-        }
-        int slot = 0;
-        for (PositionedStack ps : handler.getIngredientStacks(recipe)) {
-            if (ps == null || ps.item == null || slot >= 9) continue;
-            ItemStack st = ps.item.copy();
-            te.in.setStackInSlot(slot++, st);
-        }
-        PositionedStack res = handler.getResultStack(recipe);
-        if (res != null && res.item != null) te.out.setStackInSlot(0, res.item.copy());
-        te.markDirty();
+        fill(handler, recipe);
         return 0;
     }
 }
