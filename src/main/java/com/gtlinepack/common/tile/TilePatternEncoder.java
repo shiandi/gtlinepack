@@ -56,7 +56,7 @@ public class TilePatternEncoder extends TileEntity implements IGuiHolder<PosGuiD
             }
         }
         ModularPanel panel = ModularPanel.defaultPanel("gtlp_pattern_encoder");
-        panel.size(200, 150);
+        panel.size(200, 232);
         sync.registerSlotGroup("gtlp_enc_carrier", 1);
         sync.registerSlotGroup("gtlp_enc_in", 3);
         sync.registerSlotGroup("gtlp_enc_out", 3);
