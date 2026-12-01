@@ -36,6 +36,7 @@ public final class GTLinePackRecipes {
         if (busT1 == null || hostT1 == null) return; // ID 未分配成功
         registerCaches();
         registerAdvBuses();
+        registerCard();
 
         ItemStack steelPlate = Materials.Steel.getPlates(1);
         ItemStack stainlessPlate = Materials.StainlessSteel.getPlates(1);
@@ -132,6 +133,22 @@ public final class GTLinePackRecipes {
                 .eut(7680)
                 .addTo(RecipeMaps.assemblerRecipes);
         }
+    }
+
+    /** 空白配方卡：LV 廉价合成（纸+红石+LV电路）。 */
+    private static void registerCard() {
+        if (com.gtlinepack.common.item.ItemRecipeCard.instance == null) return;
+        cpw.mods.fml.common.registry.GameRegistry.addShapedRecipe(
+            new ItemStack(com.gtlinepack.common.item.ItemRecipeCard.instance, 1),
+            "ppp",
+            "rcr",
+            "ppp",
+            'p',
+            new ItemStack(net.minecraft.init.Items.paper),
+            'r',
+            new ItemStack(net.minecraft.init.Items.redstone),
+            'c',
+            ItemList.Circuit_Basic.get(1L));
     }
 
     /** 高级模块仓 3 条（8-01）：同档普通模块仓 + 4 板 + 发射器 + 传感器，电路 #23。 */

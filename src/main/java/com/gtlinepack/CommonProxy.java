@@ -5,6 +5,7 @@ import com.gtlinepack.common.machine.MTELinePackUnit;
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackAdvBus;
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackCache;
+import com.gtlinepack.common.machine.hatches.MTEPatternEncoder;
 
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
@@ -17,6 +18,9 @@ public class CommonProxy {
     // GameRegistry." (Remove if not needed)
     public void preInit(FMLPreInitializationEvent event) {
         Config.synchronizeConfiguration(event.getSuggestedConfigurationFile());
+        com.gtlinepack.common.item.ItemRecipeCard.instance = new com.gtlinepack.common.item.ItemRecipeCard();
+        cpw.mods.fml.common.registry.GameRegistry
+            .registerItem(com.gtlinepack.common.item.ItemRecipeCard.instance, "gtlp_recipe_card");
 
         GTLinePack.LOG.info(Config.greeting);
         GTLinePack.LOG.info("I am GTLinePack at version " + Tags.VERSION);
@@ -100,6 +104,14 @@ public class CommonProxy {
                 } catch (Throwable t) {
                     GTLinePack.LOG.error("GTLinePack 高级模块仓 T" + tier + " 注册失败", t);
                 }
+            }
+            try {
+                int encId = findFreeMetaTileId();
+                MTEPatternEncoder.assignedId = encId;
+                new MTEPatternEncoder(encId, "gtlinepack.pattern_encoder", "样板编码台");
+                GTLinePack.LOG.info("GTLinePack pattern encoder id " + encId);
+            } catch (Throwable t) {
+                GTLinePack.LOG.error("GTLinePack 编码台注册失败", t);
             }
         } finally {
             gregtech.api.GregTechAPI.sPostloadStarted = savedPostloadStarted;

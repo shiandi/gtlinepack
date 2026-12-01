@@ -225,7 +225,7 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
                 .ok();
         }
         if (aIndex < auxBase) {
-            return aIndex - patternBase < moduleCount && PatternInfo.isEncodedPattern(aStack);
+            return aIndex - patternBase < moduleCount && PatternInfo.isPattern(aStack);
         }
         if (aIndex < auxBase + moduleCount) {
             // 辅助槽：放"不消耗输入"（模具/电路等），用于配方精确匹配
@@ -266,7 +266,7 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
             if (held != null) {
                 boolean machine = MachineRecognition.validate(held)
                     .ok();
-                boolean pattern = PatternInfo.isEncodedPattern(held);
+                boolean pattern = PatternInfo.isPattern(held);
                 if (!machine && !pattern) {
                     aPlayer.addChatMessage(
                         new ChatComponentText(

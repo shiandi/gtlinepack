@@ -193,6 +193,19 @@ public class CommandGTLinePack extends CommandBase {
             }
             int advTier = 0;
             if (sub.matches("adv[123]")) advTier = sub.charAt(3) - '0';
+            if (sub.equals("card")) {
+                player.inventory
+                    .addItemStackToInventory(new ItemStack(com.gtlinepack.common.item.ItemRecipeCard.instance, 1));
+                player.addChatMessage(new ChatComponentText("GTLinePack: 已发放 空白配方卡"));
+                return;
+            }
+            if (sub.equals("encoder")) {
+                int eid = com.gtlinepack.common.machine.hatches.MTEPatternEncoder.assignedId;
+                if (eid >= 0) player.inventory
+                    .addItemStackToInventory(new ItemStack(gregtech.api.GregTechAPI.sBlockMachines, 1, eid));
+                player.addChatMessage(new ChatComponentText("GTLinePack: 已发放 样板编码台"));
+                return;
+            }
             if (sub.equals("busdiag")) {
                 net.minecraft.entity.player.EntityPlayerMP pl = player;
                 net.minecraft.world.World w = pl.getEntityWorld();

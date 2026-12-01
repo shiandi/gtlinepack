@@ -18,3 +18,6 @@ gt.blockmachines.gtlinepack.advbus_t1.name=Advanced Module Bus T1
 gt.blockmachines.gtlinepack.advbus_t2.name=Advanced Module Bus T2
 gt.blockmachines.gtlinepack.advbus_t3.name=Advanced Module Bus T3
 gt.blockmachines.gtlinepack.advbus.desc=Advanced module bus: one machine, four encoded patterns (recipe queue).\nOne page = one machine; recipes run top-down, only one per machine at a time.\nVoltage/parallel are set per machine.\nT1=2 machines / T2=4 / T3=6.
+
+item.gtlinepack.recipe_card.name=Recipe Card
+gt.blockmachines.gtlinepack.pattern_encoder.name=Pattern Encoder

@@ -18,3 +18,6 @@ gt.blockmachines.gtlinepack.advbus_t1.name=高级模块仓 T1
 gt.blockmachines.gtlinepack.advbus_t2.name=高级模块仓 T2
 gt.blockmachines.gtlinepack.advbus_t3.name=高级模块仓 T3
 gt.blockmachines.gtlinepack.advbus.desc=高级模块仓：一台机器挂 4 条编码样板（配方队列）。\n界面一页 = 一台机器，4 条配方自上而下轮转：\n有料的先跑，同机同时只跑一条，跑完换下一条。\n电压/并行按整台机器设置。\nT1=2 机 / T2=4 机 / T3=6 机。
+
+item.gtlinepack.recipe_card.name=配方卡
+gt.blockmachines.gtlinepack.pattern_encoder.name=样板编码台
