@@ -21,3 +21,9 @@ gt.blockmachines.gtlinepack.advbus.desc=高级模块仓：一台机器挂 4 条�
 
 item.gtlinepack.recipe_card.name=配方卡
 gt.blockmachines.gtlinepack.pattern_encoder.name=样板编码台
+
+gtlinepack.structure.bad_casings=外壳不完整/数量不足
+gtlinepack.structure.missing_energy=缺少能源仓
+gtlinepack.structure.missing_maintenance=缺少维护仓
+gtlinepack.structure.missing_module_bus=缺少模块仓/高级模块仓
+gtlinepack.structure.bus_tier=模块仓档位超出主机支持范围

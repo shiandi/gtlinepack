@@ -238,34 +238,32 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     @Override
     public boolean checkMachine(IGregTechTileEntity aBaseMetaTileEntity, ItemStack aStack) {
+        java.util.List<gregtech.api.structure.error.StructureError> e = new java.util.ArrayList<>();
+        checkMachine(aBaseMetaTileEntity, aStack, e);
+        return e.isEmpty();
+    }
+
+    /** 逐项报告缺少的仓室（参考 GT5U 原版工业高炉的错误显示）。 */
+    @Override
+    public void checkMachine(IGregTechTileEntity aBaseMetaTileEntity, ItemStack aStack,
+        java.util.List<gregtech.api.structure.error.StructureError> errors) {
         boolean piece = checkPiece(STRUCTURE_PIECE_MAIN, 2, 2, 0);
         boolean powered = !mEnergyHatches.isEmpty() || !mExoticEnergyHatches.isEmpty();
         boolean maintained = !mMaintenanceHatches.isEmpty();
         boolean casings = mCasingCount >= 1;
         boolean busesOk = true;
         for (MTEHatchLinePackBus bus : mModuleBuses) {
-            if (bus.busTier > hostTier) {
-                busesOk = false;
-                com.gtlinepack.GTLinePack.LOG.info("[GTLinePack] 模块仓 T{} 超出主机 T{} 支持范围", bus.busTier, hostTier);
-            }
+            if (bus.busTier > hostTier) busesOk = false;
         }
-        boolean ok = piece && powered && maintained && casings && busesOk && !mModuleBuses.isEmpty();
-        com.gtlinepack.GTLinePack.LOG.info(
-            "[GTLinePack] checkMachine @ {}x{}y{}z: piece={} energy={} exotic={} moduleBus={} inputBus={} outputBus={} dual={} inputHatch={} fluidCache={} itemCache={}",
-            aBaseMetaTileEntity.getXCoord(),
-            aBaseMetaTileEntity.getYCoord(),
-            aBaseMetaTileEntity.getZCoord(),
-            piece,
-            mEnergyHatches.size(),
-            mExoticEnergyHatches.size(),
-            mModuleBuses.size(),
-            mInputBusses.size(),
-            mOutputBusses.size(),
-            mDualInputHatches.size(),
-            mInputHatches.size(),
-            mFluidCaches.size(),
-            mItemCaches.size());
-        return ok;
+        if (!piece || !casings)
+            errors.add(gregtech.api.structure.error.StructureErrors.of("gtlinepack.structure.bad_casings"));
+        if (!powered)
+            errors.add(gregtech.api.structure.error.StructureErrors.of("gtlinepack.structure.missing_energy"));
+        if (!maintained)
+            errors.add(gregtech.api.structure.error.StructureErrors.of("gtlinepack.structure.missing_maintenance"));
+        if (mModuleBuses.isEmpty())
+            errors.add(gregtech.api.structure.error.StructureErrors.of("gtlinepack.structure.missing_module_bus"));
+        if (!busesOk) errors.add(gregtech.api.structure.error.StructureErrors.of("gtlinepack.structure.bus_tier"));
     }
 
     @Override
