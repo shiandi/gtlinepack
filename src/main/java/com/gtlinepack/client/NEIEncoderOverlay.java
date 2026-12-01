@@ -44,13 +44,11 @@ public class NEIEncoderOverlay implements IOverlayHandler {
 
     private void fill(IRecipeHandler handler, int recipe) {
         TilePatternEncoder te = TilePatternEncoder.clientActive;
-        for (int i = 0; i < 9; i++) {
-            te.in.setStackInSlot(i, null);
-            te.out.setStackInSlot(i, null);
-        }
+        for (int i = 0; i < 72; i++) te.in.setStackInSlot(i, null);
+        for (int i = 0; i < 24; i++) te.out.setStackInSlot(i, null);
         int slot = 0;
         for (PositionedStack ps : handler.getIngredientStacks(recipe)) {
-            if (ps == null || ps.item == null || slot >= 9) continue;
+            if (ps == null || ps.item == null || slot >= 72) continue;
             te.in.setStackInSlot(slot++, ps.item.copy());
         }
         PositionedStack res = handler.getResultStack(recipe);

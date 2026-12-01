@@ -40,8 +40,8 @@ public class TilePatternEncoder extends TileEntity implements IGuiHolder<PosGuiD
     private static boolean neiRegistered;
 
     public final ItemStackHandler carrier = new ItemStackHandler(1);
-    public final ItemStackHandler in = new ItemStackHandler(9);
-    public final ItemStackHandler out = new ItemStackHandler(9);
+    public final ItemStackHandler in = new ItemStackHandler(72);
+    public final ItemStackHandler out = new ItemStackHandler(24);
 
     @Override
     public ModularPanel buildUI(PosGuiData data, PanelSyncManager sync, UISettings settings) {
@@ -58,8 +58,8 @@ public class TilePatternEncoder extends TileEntity implements IGuiHolder<PosGuiD
         ModularPanel panel = ModularPanel.defaultPanel("gtlp_pattern_encoder");
         panel.size(200, 232);
         sync.registerSlotGroup("gtlp_enc_carrier", 1);
-        sync.registerSlotGroup("gtlp_enc_in", 3);
-        sync.registerSlotGroup("gtlp_enc_out", 3);
+        sync.registerSlotGroup("gtlp_enc_in", 72);
+        sync.registerSlotGroup("gtlp_enc_out", 24);
 
         ParentWidget<?> root = new ParentWidget<>();
         root.size(196, 146);
@@ -75,28 +75,36 @@ public class TilePatternEncoder extends TileEntity implements IGuiHolder<PosGuiD
                 .top(16)
                 .slot(new ModularSlot(carrier, 0).slotGroup("gtlp_enc_carrier"))
                 .tooltipDynamic(tt -> tt.addLine("§f空白配方卡 / AE2空白样板")));
-        // 输入 3x3
+        // 镜像 WTCT：输入72(3列x24行)+输出24(1列)，同屏3行、一个滑块同滚两侧
         root.child(
-            new TextWidget<>("§f输入").left(30)
+            new TextWidget<>("§f输入").left(28)
                 .top(14));
-        for (int i = 0; i < 9; i++) {
-            root.child(
-                new PhantomItemSlot().size(16, 16)
-                    .left(30 + (i % 3) * 17)
-                    .top(24 + (i / 3) * 17)
-                    .slot(new ModularSlot(in, i).slotGroup("gtlp_enc_in")));
-        }
-        // 输出 3x3
         root.child(
-            new TextWidget<>("§f输出").left(90)
+            new TextWidget<>("§f输出").left(94)
                 .top(14));
-        for (int i = 0; i < 9; i++) {
-            root.child(
+        com.cleanroommc.modularui.widgets.ListWidget list = new com.cleanroommc.modularui.widgets.ListWidget();
+        list.size(110, 51)
+            .left(28)
+            .top(24);
+        for (int r = 0; r < 24; r++) {
+            com.cleanroommc.modularui.widget.ParentWidget<?> row = new com.cleanroommc.modularui.widget.ParentWidget<>();
+            row.size(110, 17);
+            for (int c = 0; c < 3; c++) {
+                final int ii = r * 3 + c;
+                row.child(
+                    new PhantomItemSlot().size(16, 16)
+                        .left(c * 17)
+                        .top(0)
+                        .slot(new ModularSlot(in, ii).slotGroup("gtlp_enc_in")));
+            }
+            row.child(
                 new PhantomItemSlot().size(16, 16)
-                    .left(90 + (i % 3) * 17)
-                    .top(24 + (i / 3) * 17)
-                    .slot(new ModularSlot(out, i).slotGroup("gtlp_enc_out")));
+                    .left(66)
+                    .top(0)
+                    .slot(new ModularSlot(out, r).slotGroup("gtlp_enc_out")));
+            list.child(row);
         }
+        root.child(list);
         // 编码 / 清空
         IntSyncValue act = new IntSyncValue(() -> 0, v -> {}, () -> 0, v -> {
             if (v == 1) encode();
@@ -177,10 +185,8 @@ public class TilePatternEncoder extends TileEntity implements IGuiHolder<PosGuiD
     }
 
     public void clear() {
-        for (int i = 0; i < 9; i++) {
-            in.setStackInSlot(i, null);
-            out.setStackInSlot(i, null);
-        }
+        for (int i = 0; i < 72; i++) in.setStackInSlot(i, null);
+        for (int i = 0; i < 24; i++) out.setStackInSlot(i, null);
         markDirty();
     }
 
