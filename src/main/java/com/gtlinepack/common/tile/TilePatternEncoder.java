@@ -124,6 +124,8 @@ public class TilePatternEncoder extends TileEntity implements IGuiHolder<PosGuiD
         root.child(
             new TextWidget<>("§7摆好输入/输出后点编码").left(2)
                 .top(80));
+        // 绑定玩家物品栏（注册玩家槽进容器，否则底部空白、无法放物品）
+        panel.bindPlayerInventory();
         return panel;
     }
 
