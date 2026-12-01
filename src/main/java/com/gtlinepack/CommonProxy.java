@@ -20,6 +20,11 @@ public class CommonProxy {
         com.gtlinepack.common.item.ItemRecipeCard.instance = new com.gtlinepack.common.item.ItemRecipeCard();
         cpw.mods.fml.common.registry.GameRegistry
             .registerItem(com.gtlinepack.common.item.ItemRecipeCard.instance, "gtlp_recipe_card");
+        com.gtlinepack.common.block.BlockPatternEncoder.instance = new com.gtlinepack.common.block.BlockPatternEncoder();
+        cpw.mods.fml.common.registry.GameRegistry
+            .registerBlock(com.gtlinepack.common.block.BlockPatternEncoder.instance, "gtlp_pattern_encoder");
+        cpw.mods.fml.common.registry.GameRegistry
+            .registerTileEntity(com.gtlinepack.common.tile.TilePatternEncoder.class, "gtlp_pattern_encoder");
 
         GTLinePack.LOG.info(Config.greeting);
         GTLinePack.LOG.info("I am GTLinePack at version " + Tags.VERSION);
