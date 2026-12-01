@@ -40,8 +40,8 @@ public class TilePatternEncoder extends TileEntity implements IGuiHolder<PosGuiD
     private static boolean neiRegistered;
 
     public final ItemStackHandler carrier = new ItemStackHandler(1);
-    public final ItemStackHandler in = new ItemStackHandler(16);
-    public final ItemStackHandler out = new ItemStackHandler(16);
+    public final ItemStackHandler in = new ItemStackHandler(9);
+    public final ItemStackHandler out = new ItemStackHandler(9);
 
     @Override
     public ModularPanel buildUI(PosGuiData data, PanelSyncManager sync, UISettings settings) {
@@ -56,7 +56,7 @@ public class TilePatternEncoder extends TileEntity implements IGuiHolder<PosGuiD
             }
         }
         ModularPanel panel = ModularPanel.defaultPanel("gtlp_pattern_encoder");
-        panel.size(200, 240);
+        panel.size(200, 232);
         sync.registerSlotGroup("gtlp_enc_carrier", 1);
         sync.registerSlotGroup("gtlp_enc_in", 3);
         sync.registerSlotGroup("gtlp_enc_out", 3);
@@ -79,22 +79,22 @@ public class TilePatternEncoder extends TileEntity implements IGuiHolder<PosGuiD
         root.child(
             new TextWidget<>("§f输入").left(30)
                 .top(14));
-        for (int i = 0; i < 16; i++) {
+        for (int i = 0; i < 9; i++) {
             root.child(
                 new PhantomItemSlot().size(16, 16)
-                    .left(2 + (i % 4) * 17)
-                    .top(24 + (i / 4) * 17)
+                    .left(30 + (i % 3) * 17)
+                    .top(24 + (i / 3) * 17)
                     .slot(new ModularSlot(in, i).slotGroup("gtlp_enc_in")));
         }
         // 输出 3x3
         root.child(
             new TextWidget<>("§f输出").left(90)
                 .top(14));
-        for (int i = 0; i < 16; i++) {
+        for (int i = 0; i < 9; i++) {
             root.child(
                 new PhantomItemSlot().size(16, 16)
-                    .left(74 + (i % 4) * 17)
-                    .top(24 + (i / 4) * 17)
+                    .left(90 + (i % 3) * 17)
+                    .top(24 + (i / 3) * 17)
                     .slot(new ModularSlot(out, i).slotGroup("gtlp_enc_out")));
         }
         // 编码 / 清空
@@ -177,7 +177,7 @@ public class TilePatternEncoder extends TileEntity implements IGuiHolder<PosGuiD
     }
 
     public void clear() {
-        for (int i = 0; i < 16; i++) {
+        for (int i = 0; i < 9; i++) {
             in.setStackInSlot(i, null);
             out.setStackInSlot(i, null);
         }
