@@ -5,11 +5,8 @@ import java.util.List;
 
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagList;
 import net.minecraft.world.World;
 import net.minecraftforge.fluids.FluidStack;
-
-import com.gtlinepack.common.item.ItemRecipeCard;
 
 import appeng.api.implementations.ICraftingPatternItem;
 import appeng.api.networking.crafting.ICraftingPatternDetails;
@@ -39,9 +36,9 @@ public final class PatternInfo {
 
     private PatternInfo() {}
 
-    /** 是否为可用配方载体（AE2 编码样板 或 本 mod 已编码配方卡）。 */
+    /** 是否为可用配方载体（AE2 编码样板，含 Ultimate/扩展）。 */
     public static boolean isPattern(ItemStack stack) {
-        return isEncodedPattern(stack) || ItemRecipeCard.isEncodedCard(stack);
+        return isEncodedPattern(stack);
     }
 
     /** 是否为 AE2 编码样板（不是空白样板）。 */
@@ -52,7 +49,6 @@ public final class PatternInfo {
 
     /** 解码样板；失败/非样板返回 null。 */
     public static PatternInfo decode(ItemStack stack, World world) {
-        if (ItemRecipeCard.isEncodedCard(stack)) return readCard(stack);
         if (!isEncodedPattern(stack)) return null;
         try {
             ICraftingPatternDetails details = ((ICraftingPatternItem) stack.getItem()).getPatternForItem(stack, world);
@@ -71,98 +67,6 @@ public final class PatternInfo {
         } catch (Throwable t) {
             return null;
         }
-    }
-
-    /** 读取已编码配方卡。 */
-    private static PatternInfo readCard(ItemStack stack) {
-        try {
-            NBTTagCompound tag = stack.getTagCompound()
-                .getCompoundTag("gtlpRecipe");
-            PatternInfo info = new PatternInfo();
-            info.recipeMapHint = tag.hasKey("pool") ? tag.getString("pool") : null;
-            readItems(tag.getTagList("inItems", 10), info.itemInputs);
-            readItems(tag.getTagList("outItems", 10), info.itemOutputs);
-            readFluids(tag.getTagList("inFluids", 10), info.fluidInputs);
-            readFluids(tag.getTagList("outFluids", 10), info.fluidOutputs);
-            return info;
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-
-    private static void readItems(NBTTagList list, List<ItemStack> out) {
-        for (int i = 0; i < list.tagCount(); i++) {
-            ItemStack st = ItemStack.loadItemStackFromNBT(list.getCompoundTagAt(i));
-            if (st != null) out.add(st);
-        }
-    }
-
-    private static void readFluids(NBTTagList list, List<FluidStack> out) {
-        for (int i = 0; i < list.tagCount(); i++) {
-            FluidStack fs = FluidStack.loadFluidStackFromNBT(list.getCompoundTagAt(i));
-            if (fs != null) out.add(fs);
-        }
-    }
-
-    /** 编码台用：直接由输入/输出列表写卡。 */
-    public static void writeCardFromIO(ItemStack card, List<ItemStack> in, List<ItemStack> out, String pool) {
-        NBTTagCompound root = card.hasTagCompound() ? card.getTagCompound() : new NBTTagCompound();
-        NBTTagCompound tag = new NBTTagCompound();
-        if (pool != null) tag.setString("pool", pool);
-        tag.setTag("inItems", writeItemList(in));
-        tag.setTag("outItems", writeItemList(out));
-        tag.setTag("inFluids", new NBTTagList());
-        tag.setTag("outFluids", new NBTTagList());
-        root.setTag("gtlpRecipe", tag);
-        card.setTagCompound(root);
-    }
-
-    private static NBTTagList writeItemList(List<ItemStack> list) {
-        NBTTagList l = new NBTTagList();
-        for (ItemStack st : list) {
-            if (st == null || st.stackSize <= 0) continue;
-            NBTTagCompound t = new NBTTagCompound();
-            st.writeToNBT(t);
-            l.appendTag(t);
-        }
-        return l;
-    }
-
-    /** 把一条 GTRecipe 写入空白配方卡（编码台用）。 */
-    public static void writeCard(ItemStack card, gregtech.api.util.GTRecipe recipe, String pool) {
-        NBTTagCompound root = card.hasTagCompound() ? card.getTagCompound() : new NBTTagCompound();
-        NBTTagCompound tag = new NBTTagCompound();
-        if (pool != null) tag.setString("pool", pool);
-        tag.setTag("inItems", writeItems(recipe.mInputs, true));
-        tag.setTag("outItems", writeItems(recipe.mOutputs, false));
-        tag.setTag("inFluids", writeFluids(recipe.mFluidInputs));
-        tag.setTag("outFluids", writeFluids(recipe.mFluidOutputs));
-        root.setTag("gtlpRecipe", tag);
-        card.setTagCompound(root);
-    }
-
-    private static NBTTagList writeItems(ItemStack[] arr, boolean consumedOnly) {
-        NBTTagList list = new NBTTagList();
-        if (arr != null) for (ItemStack st : arr) {
-            if (st == null) continue;
-            if (consumedOnly && st.stackSize <= 0) continue;
-            if (!consumedOnly && st.stackSize <= 0) continue;
-            NBTTagCompound t = new NBTTagCompound();
-            st.writeToNBT(t);
-            list.appendTag(t);
-        }
-        return list;
-    }
-
-    private static NBTTagList writeFluids(FluidStack[] arr) {
-        NBTTagList list = new NBTTagList();
-        if (arr != null) for (FluidStack fs : arr) {
-            if (fs == null || fs.amount <= 0) continue;
-            NBTTagCompound t = new NBTTagCompound();
-            fs.writeToNBT(t);
-            list.appendTag(t);
-        }
-        return list;
     }
 
     private static String readMapHint(ItemStack stack) {
