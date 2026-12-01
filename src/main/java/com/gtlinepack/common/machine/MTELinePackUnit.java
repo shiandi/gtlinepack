@@ -333,13 +333,16 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             mLevelsDirty = false;
         }
         updatePowerInfo();
+        // 外部加速（NH时间瓶/Tenkei无用之杖）往 mProgresstime 加值；只加速进度、不增加耗电
+        int rate = Math.max(1, Math.min(mProgresstime, 64));
+        mProgresstime = 0;
         for (LineModule mod : mModules) {
             if (!mod.running) mod.computePower(maxVoltage, voltageCapTier, mod.bus.clientParallelCap);
         }
 
         boolean anyRunning = false;
         for (LineModule mod : mModules) {
-            if (mod.running && tickRunning(mod)) anyRunning = true;
+            if (mod.running && tickRunning(mod, rate)) anyRunning = true;
         }
         if (aTick % 3 == 0) startModules();
         for (LineModule mod : mModules) {
@@ -1096,14 +1099,14 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     }
 
     /** 推进运行中的模块；完成时产物入 hold。返回是否仍运行。 */
-    private boolean tickRunning(LineModule mod) {
+    private boolean tickRunning(LineModule mod, int rate) {
         long eu = mod.euPerTick;
         if (eu > 0 && !drainLinePower(eu)) {
             mod.state = LineModule.State.NO_POWER;
             return true; // 保持运行标志，等电
         }
         mod.state = LineModule.State.RUNNING;
-        mod.progress++;
+        mod.progress += rate; // 加速只推进度，能量每 tick 只扣一次
         if (mod.progress < mod.duration) return true;
         // 暂存满 → 推迟完成（不丢弃产物），等 flush 腾出空间
         if (mod.holdItems.size() >= 128 || mod.holdFluids.size() >= 32) {
@@ -1632,6 +1635,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         tt.addMachineType("Line Packager, GTLinePack")
             .addInfo("把整条产线打包进一个多方块结构。")
             .addInfo("§b可放置物品/流体缓存仓存放中间产物（只出不进）。")
+            .addInfo("§b支持时间瓶/无用之杖加速（只加速进度，不增加耗电）。")
             .beginStructureBlock(5, 5, 5, false)
             .addController("Front center")
             .addCasingInfoMin(TIER_CASING_NAME[idx], 1, false)
