@@ -355,6 +355,10 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     @Override
     public void onPostTick(IGregTechTileEntity aBaseMetaTileEntity, long aTick) {
+        // 先读外部加速倍率：GT 基类 super.onPostTick 会在无 GT 配方时把 mProgresstime 清零，
+        // 必须在 super 之前捕获，否则加速写入的值被抹掉
+        int accelRate = Math.max(1, mProgresstime);
+        mProgresstime = 0;
         super.onPostTick(aBaseMetaTileEntity, aTick);
         if (aBaseMetaTileEntity.isClientSide()) return;
         if (!mMachine || !isAllowedToWork()) {
@@ -369,9 +373,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             mLevelsDirty = false;
         }
         updatePowerInfo();
-        // 外部加速（NH时间瓶/Tenkei无用之杖）往 mProgresstime 加值；只加速进度、不增加耗电
-        int rate = Math.max(1, mProgresstime); // 不設上限，与原版机器一致
-        mProgresstime = 0;
+        int rate = accelRate; // 不設上限，与原版机器一致；只加速进度、不增加耗电
         for (LineModule mod : mModules) {
             if (!mod.running) mod.computePower(maxVoltage, voltageCapTier, mod.bus.clientParallelCap);
         }
