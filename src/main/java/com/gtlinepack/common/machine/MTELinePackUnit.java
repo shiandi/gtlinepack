@@ -353,12 +353,24 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     // ==================== M3d 调度器 v1 ====================
 
+    /** 读外部加速器倍率（NH时间瓶/Tenkei无用之杖），无接口时回退 mProgresstime。 */
+    private int readAccelRate(IGregTechTileEntity te) {
+        try {
+            java.lang.reflect.Method m = te.getClass()
+                .getMethod("getTickAcceleratedRate");
+            Object r = m.invoke(te);
+            if (r instanceof Integer && (Integer) r > 1) return (Integer) r;
+        } catch (Throwable ignored) {}
+        int p = Math.max(1, mProgresstime);
+        mProgresstime = 0;
+        return p;
+    }
+
     @Override
     public void onPostTick(IGregTechTileEntity aBaseMetaTileEntity, long aTick) {
-        // 先读外部加速倍率：GT 基类 super.onPostTick 会在无 GT 配方时把 mProgresstime 清零，
-        // 必须在 super 之前捕获，否则加速写入的值被抹掉
-        int accelRate = Math.max(1, mProgresstime);
-        mProgresstime = 0;
+        // 外部加速倍率：优先读加速器接口 getTickAcceleratedRate（NH/Tenkei），
+        // 我们不使用 GT 工作 tick，故不能依赖 mProgresstime；反射兼容无该接口时回退
+        int accelRate = readAccelRate(aBaseMetaTileEntity);
         super.onPostTick(aBaseMetaTileEntity, aTick);
         if (aBaseMetaTileEntity.isClientSide()) return;
         if (!mMachine || !isAllowedToWork()) {
