@@ -116,6 +116,43 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     private static final IStructureDefinition<MTELinePackUnit>[] DEFS = new IStructureDefinition[] { makeDefinition(0),
         makeDefinition(1), makeDefinition(2) };
 
+    /** NEI 结构预览只显示 T1 代表仓室（参考工业高炉），运行时 check 仍接受全部。 */
+    private static com.gtnewhorizon.structurelib.structure.IStructureElement<MTELinePackUnit> neiFriendly(
+        com.gtnewhorizon.structurelib.structure.IStructureElement<MTELinePackUnit> inner) {
+        return new com.gtnewhorizon.structurelib.structure.IStructureElement<MTELinePackUnit>() {
+
+            @Override
+            public boolean check(MTELinePackUnit t, net.minecraft.world.World w, int x, int y, int z) {
+                return inner.check(t, w, x, y, z);
+            }
+
+            @Override
+            public boolean spawnHint(MTELinePackUnit t, net.minecraft.world.World w, int x, int y, int z,
+                ItemStack hint) {
+                return inner.spawnHint(t, w, x, y, z, hint);
+            }
+
+            @Override
+            public boolean placeBlock(MTELinePackUnit t, net.minecraft.world.World w, int x, int y, int z,
+                ItemStack hint) {
+                return inner.placeBlock(t, w, x, y, z, hint);
+            }
+
+            @Override
+            public boolean couldBeValid(MTELinePackUnit t, net.minecraft.world.World w, int x, int y, int z,
+                ItemStack stack) {
+                if (!inner.couldBeValid(t, w, x, y, z, stack)) return false;
+                gregtech.api.interfaces.metatileentity.IMetaTileEntity mte = MachineRecognition.resolve(stack);
+                if (mte instanceof com.gtlinepack.common.machine.hatches.MTEHatchLinePackAdvBus a)
+                    return a.busTier <= 1;
+                if (mte instanceof com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus b) return b.busTier <= 1;
+                if (mte instanceof com.gtlinepack.common.machine.hatches.MTEHatchLinePackCache cc)
+                    return cc.cacheTier <= 1;
+                return true;
+            }
+        };
+    }
+
     private static IStructureDefinition<MTELinePackUnit> makeDefinition(int idx) {
         Block casing = TIER_CASING_BLOCK[idx];
         int meta = TIER_CASING_META[idx];
@@ -123,22 +160,23 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             .addShape(STRUCTURE_PIECE_MAIN, transpose(SHAPE))
             .addElement(
                 'C',
-                buildHatchAdder(MTELinePackUnit.class)
-                    .atLeast(
-                        LinePackHatchElement.Energy,
-                        LinePackHatchElement.Maintenance,
-                        LinePackHatchElement.ModuleBus,
-                        LinePackHatchElement.InputBus,
-                        LinePackHatchElement.OutputBus,
-                        LinePackHatchElement.InputHatch,
-                        LinePackHatchElement.OutputHatch,
-                        LinePackHatchElement.DualInput,
-                        LinePackHatchElement.ExoticEnergy,
-                        LinePackHatchElement.FluidCache,
-                        LinePackHatchElement.ItemCache)
-                    .casingIndex(GTUtility.getCasingTextureIndex(casing, meta))
-                    .hint(HINT_CASING)
-                    .buildAndChain(casingCounted(casing, meta)))
+                neiFriendly(
+                    buildHatchAdder(MTELinePackUnit.class)
+                        .atLeast(
+                            LinePackHatchElement.Energy,
+                            LinePackHatchElement.Maintenance,
+                            LinePackHatchElement.ModuleBus,
+                            LinePackHatchElement.InputBus,
+                            LinePackHatchElement.OutputBus,
+                            LinePackHatchElement.InputHatch,
+                            LinePackHatchElement.OutputHatch,
+                            LinePackHatchElement.DualInput,
+                            LinePackHatchElement.ExoticEnergy,
+                            LinePackHatchElement.FluidCache,
+                            LinePackHatchElement.ItemCache)
+                        .casingIndex(GTUtility.getCasingTextureIndex(casing, meta))
+                        .hint(HINT_CASING)
+                        .buildAndChain(casingCounted(casing, meta))))
             .build();
     }
 
