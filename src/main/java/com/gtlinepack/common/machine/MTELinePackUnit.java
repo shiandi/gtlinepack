@@ -353,6 +353,17 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     // ==================== M3d 调度器 v1 ====================
 
+    /** 屏蔽 GT 原生加工：进度/耗电由我们的调度器负责，避免 max>0 触发 GT 运行副作用。 */
+    @Override
+    public boolean onRunningTick(ItemStack aStack) {
+        return false;
+    }
+
+    @Override
+    public boolean doRandomMaintenanceDamage() {
+        return true;
+    }
+
     /** 读外部加速器倍率（NH时间瓶/Tenkei无用之杖），无接口时回退 mProgresstime。 */
     private int readAccelRate(IGregTechTileEntity te) {
         try {
@@ -368,8 +379,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     @Override
     public void onPostTick(IGregTechTileEntity aBaseMetaTileEntity, long aTick) {
-        // 外部加速倍率：优先读加速器接口 getTickAcceleratedRate（NH/Tenkei），
-        // 我们不使用 GT 工作 tick，故不能依赖 mProgresstime；反射兼容无该接口时回退
+        // NH/Tenkei 只加速 mMaxProgresstime>0 的机器；置一个极大上限让其愿意写入倍率，
+        // 但屏蔽 GT 自身加工（onRunningTick/doRandomMaintenanceDamage 覆写），进度由我们调度器消费
+        if (mMaxProgresstime <= 0) mMaxProgresstime = Integer.MAX_VALUE;
         int accelRate = readAccelRate(aBaseMetaTileEntity);
         super.onPostTick(aBaseMetaTileEntity, aTick);
         if (aBaseMetaTileEntity.isClientSide()) return;
