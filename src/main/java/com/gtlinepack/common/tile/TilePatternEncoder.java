@@ -35,12 +35,26 @@ import appeng.api.storage.data.IAEItemStack;
  */
 public class TilePatternEncoder extends TileEntity implements IGuiHolder<PosGuiData> {
 
+    /** 客户端当前打开的编码台（NEI 点击转移用）。 */
+    public static TilePatternEncoder clientActive;
+    private static boolean neiRegistered;
+
     public final ItemStackHandler carrier = new ItemStackHandler(1);
     public final ItemStackHandler in = new ItemStackHandler(9);
     public final ItemStackHandler out = new ItemStackHandler(9);
 
     @Override
     public ModularPanel buildUI(PosGuiData data, PanelSyncManager sync, UISettings settings) {
+        if (worldObj != null && worldObj.isRemote) {
+            clientActive = this;
+            if (!neiRegistered) {
+                neiRegistered = true;
+                codechicken.nei.api.API.registerGuiOverlayHandler(
+                    com.cleanroommc.modularui.screen.GuiContainerWrapper.class,
+                    com.gtlinepack.client.NEIEncoderOverlay.INSTANCE,
+                    null);
+            }
+        }
         ModularPanel panel = ModularPanel.defaultPanel("gtlp_pattern_encoder");
         panel.size(200, 150);
         sync.registerSlotGroup("gtlp_enc_carrier", 1);
