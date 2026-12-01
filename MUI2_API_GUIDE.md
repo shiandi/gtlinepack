@@ -61,7 +61,7 @@
 
 ## 5. NEI 集成
 - GT 机器：`GTProgressWidget.neiTransferRect(recipeMap)` 自动接 NEI 转移。
-- 非 GT 面板：注册 `IOverlayHandler` 到 `GuiContainerWrapper`，在 `transferRecipe` 里判断面板名后填槽，其余委托 `NEIModularUIConfig.overlayHandler`（见 `NEIEncoderOverlay`）。
+- 非 GT 面板：注册 `IOverlayHandler` 到 `GuiContainerWrapper`，在 `transferRecipe` 里判断面板名后填槽，其余委托 `NEIModularUIConfig.overlayHandler`。（自建编码台已删除，样板获取改走 AE2 扩展样板终端便宜合成。）
 - 读配方输入/输出：`handler.getIngredientStacks(r)` / `getResultStack(r)`。
 
 ## 6. 常见坑（已踩）

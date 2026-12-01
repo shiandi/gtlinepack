@@ -266,22 +266,6 @@ public final class RecipeMatch {
         return new java.util.ArrayList<>(set);
     }
 
-    /** 编码台用：列出该机器全部池的可见配方（多方块无池时回退全表），poolsOut 平行记录池名。 */
-    public static java.util.List<gregtech.api.util.GTRecipe> encoderRecipes(IMetaTileEntity mte,
-        java.util.List<String> poolsOut) {
-        java.util.List<gregtech.api.util.GTRecipe> out = new java.util.ArrayList<>();
-        java.util.List<RecipeMap<?>> pools = machinePools(null, mte);
-        if (pools.isEmpty() && mte instanceof MTEMultiBlockBase) pools = allPools();
-        for (RecipeMap<?> m : pools) {
-            for (gregtech.api.util.GTRecipe rec : m.getAllRecipes()) {
-                if (rec == null || rec.mHidden) continue;
-                out.add(rec);
-                poolsOut.add(m.unlocalizedName);
-            }
-        }
-        return out;
-    }
-
     /** 机器自身登记的配方池（不看样板）。 */
     public static RecipeMap<?> ownMapOf(IMetaTileEntity mte) {
         if (mte instanceof MTEBasicMachine basic) return basic.getRecipeMap();

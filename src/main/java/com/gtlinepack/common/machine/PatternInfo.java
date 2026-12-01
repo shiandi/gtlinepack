@@ -36,11 +36,6 @@ public final class PatternInfo {
 
     private PatternInfo() {}
 
-    /** 是否为可用配方载体（AE2 编码样板，含 Ultimate/扩展）。 */
-    public static boolean isPattern(ItemStack stack) {
-        return isEncodedPattern(stack);
-    }
-
     /** 是否为 AE2 编码样板（不是空白样板）。 */
     public static boolean isEncodedPattern(ItemStack stack) {
         if (stack == null || !(stack.getItem() instanceof ICraftingPatternItem)) return false;

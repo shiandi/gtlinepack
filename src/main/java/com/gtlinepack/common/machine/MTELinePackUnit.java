@@ -366,12 +366,6 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     /** 读外部加速器倍率（NH时间瓶/Tenkei无用之杖），无接口时回退 mProgresstime。 */
     private int readAccelRate(IGregTechTileEntity te) {
-        try {
-            java.lang.reflect.Method m = te.getClass()
-                .getMethod("getTickAcceleratedRate");
-            Object r = m.invoke(te);
-            if (r instanceof Integer && (Integer) r > 1) return (Integer) r;
-        } catch (Throwable ignored) {}
         int p = Math.max(1, mProgresstime);
         mProgresstime = 0;
         return p;
