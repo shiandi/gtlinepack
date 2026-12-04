@@ -27,6 +27,9 @@ public final class PatternInfo {
     /** AE2FC 流体占位物品的类名。 */
     private static final String FLUID_DROP_CLASS = "com.glodblock.github.common.item.ItemFluidDrop";
 
+    /** 输入/输出物品与流体各自存储上限（显示仍前6）。 */
+    public static final int MAX_IO = 20;
+
     public final List<ItemStack> itemInputs = new ArrayList<>();
     public final List<ItemStack> itemOutputs = new ArrayList<>();
     public final List<FluidStack> fluidInputs = new ArrayList<>();
@@ -58,10 +61,22 @@ public final class PatternInfo {
                 collect(details.getCondensedInputs(), info.itemInputs, info.fluidInputs);
                 collect(details.getCondensedOutputs(), info.itemOutputs, info.fluidOutputs);
             }
+            trim(info.itemInputs);
+            trim(info.itemOutputs);
+            trimF(info.fluidInputs);
+            trimF(info.fluidOutputs);
             return info;
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    private static void trim(List<ItemStack> l) {
+        while (l.size() > MAX_IO) l.remove(l.size() - 1);
+    }
+
+    private static void trimF(List<FluidStack> l) {
+        while (l.size() > MAX_IO) l.remove(l.size() - 1);
     }
 
     private static String readMapHint(ItemStack stack) {

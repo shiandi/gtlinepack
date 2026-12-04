@@ -53,8 +53,8 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     private static final int LABEL_X = 66;
     private static final int LABEL_WIDTH = 24;
     private static final int ITEM_X = LABEL_X + LABEL_WIDTH;
-    private static final int MAX_ITEM = 9;
-    private static final int MAX_FLUID = 6;
+    private static final int MAX_ITEM = 6;
+    private static final int MAX_FLUID = 6; // 显示前6，存储见 PatternInfo.MAX_IO=20
     private static final int FLUID_X = ITEM_X + MAX_ITEM * SLOT_SIZE;
     private static final int BOARD_WIDTH = FLUID_X + MAX_FLUID * SLOT_SIZE;
 
