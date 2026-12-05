@@ -1014,8 +1014,12 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         for (MTEHatchLinePackCache cache : mItemCaches) {
             available += cache.extractItem(need, true);
         }
-        for (ItemStack slot : getStoredInputs()) {
-            if (slot != null && GTUtility.areStacksEqual(need, slot)) available += slot.stackSize;
+        for (MTEHatchInputBus bus : mInputBusses) {
+            if (bus == null || !bus.isValid() || bus instanceof MTEHatchInputBusME) continue;
+            for (int i = 0; i < bus.getSizeInventory(); i++) {
+                ItemStack slot = bus.getStackInSlot(i);
+                if (slot != null && GTUtility.areStacksEqual(need, slot)) available += slot.stackSize;
+            }
         }
         for (MTEHatchInputBus bus : mInputBusses) available += countMEItems(bus, need);
         for (IDualInputHatch hatch : mDualInputHatches) {
@@ -1042,7 +1046,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             }
             for (MTEHatchInputBus bus : mInputBusses) {
                 if (remaining <= 0) break;
-                if (bus == null || !bus.isValid()) continue;
+                if (bus == null || !bus.isValid() || bus instanceof MTEHatchInputBusME) continue;
                 for (int i = 0; i < bus.getSizeInventory() && remaining > 0; i++) {
                     ItemStack slot = bus.getStackInSlot(i);
                     if (slot == null || !GTUtility.areStacksEqual(need, slot)) continue;
@@ -1337,8 +1341,12 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     private long countAvailableItem(ItemStack per) {
         long t = 0;
         for (MTEHatchLinePackCache cache : mItemCaches) t += cache.countItem(per);
-        for (ItemStack slot : getStoredInputs()) {
-            if (slot != null && GTUtility.areStacksEqual(per, slot)) t += slot.stackSize;
+        for (MTEHatchInputBus bus : mInputBusses) {
+            if (bus == null || !bus.isValid() || bus instanceof MTEHatchInputBusME) continue;
+            for (int i = 0; i < bus.getSizeInventory(); i++) {
+                ItemStack slot = bus.getStackInSlot(i);
+                if (slot != null && GTUtility.areStacksEqual(per, slot)) t += slot.stackSize;
+            }
         }
         for (MTEHatchInputBus bus : mInputBusses) t += countMEItems(bus, per);
         for (IDualInputHatch hatch : mDualInputHatches) {
