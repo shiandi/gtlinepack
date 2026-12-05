@@ -401,6 +401,10 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             if (mod.running && tickRunning(mod, rate)) anyRunning = true;
         }
         if (aTick % 3 == 0) startModules();
+        // 多配方并发：本tick所有模块扣料完成后统一抽ME差额一次，避免逐模块调用重复抽取
+        try {
+            endRecipeProcessing();
+        } catch (Throwable ignored) {}
         for (LineModule mod : mModules) {
             if (
                 !mod.running && mod.matchOk()
@@ -1337,9 +1341,6 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             }
         }
         if (runAmt > 0) consumeInputFluid(new FluidStack(mod.special.runFluid, runAmt), false);
-        try {
-            endRecipeProcessing();
-        } catch (Throwable ignored) {}
         mod.running = true;
         mod.progress = 0;
         if (mod.duration <= 0) mod.duration = Math.max(1, r.mDuration);
