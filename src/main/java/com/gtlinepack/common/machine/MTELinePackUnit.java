@@ -400,11 +400,16 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         for (LineModule mod : mModules) {
             if (mod.running && tickRunning(mod, rate)) anyRunning = true;
         }
-        if (aTick % 3 == 0) startModules();
-        // 多配方并发：本tick所有模块扣料完成后统一抽ME差额一次，避免逐模块调用重复抽取
-        try {
-            endRecipeProcessing();
-        } catch (Throwable ignored) {}
+        if (aTick % 3 == 0) {
+            // 原版机制：启动前刷新ME extracted；启动扣料后统一抽差额一次（多配方不重复扣）
+            try {
+                startRecipeProcessing();
+            } catch (Throwable ignored) {}
+            startModules();
+            try {
+                endRecipeProcessing();
+            } catch (Throwable ignored) {}
+        }
         for (LineModule mod : mModules) {
             if (
                 !mod.running && mod.matchOk()
