@@ -816,6 +816,22 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         } catch (Throwable t) {
             player.addChatMessage(new net.minecraft.util.ChatComponentText("§cgetStoredFluids 异常: " + t));
         }
+        try {
+            StringBuilder ib = new StringBuilder("§7输入物品(ME感知):");
+            int n = 0;
+            for (ItemStack s : getStoredInputs()) {
+                if (s == null || s.stackSize <= 0) continue;
+                ib.append(" §f")
+                    .append(s.stackSize)
+                    .append('x')
+                    .append(s.getDisplayName());
+                if (++n >= 8) break;
+            }
+            if (n == 0) ib.append(" §8无");
+            player.addChatMessage(new net.minecraft.util.ChatComponentText(ib.toString()));
+        } catch (Throwable t) {
+            player.addChatMessage(new net.minecraft.util.ChatComponentText("§cgetStoredInputs 异常: " + t));
+        }
         int row = 0;
         for (LineModule mod : mModules) {
             row++;
