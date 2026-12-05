@@ -120,9 +120,9 @@ public final class LineModule {
         ) {
             return false;
         }
-        boolean slotsChanged = m != lastMachine || p != lastPattern || a != lastAux;
-        // 配置变化必须停止运行并重算功耗，否则 running 期间 computePower 被跳过→耗电停留旧值
-        stop();
+        boolean slotsChanged = m != lastMachine || p != lastPattern || a != lastAux || t != lastTier;
+        // 仅物理槽变化才立即停止重跑；电压/并行/池等变化等本批结束后重算，避免每tick重置导致不扣料
+        if (slotsChanged) stop();
         lastMachine = m;
         lastPattern = p;
         lastAux = a;
