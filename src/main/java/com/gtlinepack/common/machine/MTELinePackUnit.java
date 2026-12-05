@@ -51,7 +51,6 @@ import gregtech.api.util.IGTHatchAdder;
 import gregtech.api.util.MultiblockTooltipBuilder;
 import gregtech.common.tileentities.machines.IDualInputHatch;
 import gregtech.common.tileentities.machines.IDualInputInventory;
-import gregtech.common.tileentities.machines.MTEHatchInputBusME;
 
 /**
  * GTLinePack 核心多方块：产线装箱机（M3b 骨架）。
@@ -834,21 +833,6 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                     .append(s.getDisplayName());
                 if (++n >= 8) break;
             }
-            for (MTEHatchInputBus bus : mInputBusses) {
-                if (!(bus instanceof MTEHatchInputBusME me) || n >= 8) continue;
-                appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> sg = meMonitor(me);
-                if (sg == null) continue;
-                for (appeng.api.storage.data.IAEItemStack ae : sg.getStorageList()) {
-                    if (ae == null || n >= 8 || !meMarked(me, ae.getItemStack())) continue;
-                    ib.append(" §b")
-                        .append(ae.getStackSize())
-                        .append('x')
-                        .append(
-                            ae.getItemStack()
-                                .getDisplayName());
-                    n++;
-                }
-            }
             if (n == 0) ib.append(" §8无");
             player.addChatMessage(new net.minecraft.util.ChatComponentText(ib.toString()));
         } catch (Throwable t) {
@@ -965,141 +949,39 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     }
 
     /** 物品消耗：GT 常规路径（输入总线/输入仓）→ 双输入仓（可编程大仓）兜底。 */
-    /** 标记过滤：只认 getSlotConfig 标记的物品种类（直接调用，不依赖刷新/extracted）。 */
-    private boolean meMarked(MTEHatchInputBusME me, ItemStack need) {
-        for (int i = 0; i < me.getSizeInventory(); i++) {
-            ItemStack cfg = me.getSlotConfig(i);
-            if (cfg != null && GTUtility.areStacksEqual(need, cfg)) return true;
-        }
-        return false;
-    }
-
-    private appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> meMonitor(MTEHatchInputBusME me) {
-        try {
-            appeng.me.helpers.AENetworkProxy proxy = me.getProxy();
-            if (!proxy.isReady()) proxy.onReady();
-            return proxy.getStorage()
-                .getItemInventory();
-        } catch (Throwable t) {
-            return null;
-        }
-    }
-
-    /** 只统计标记内物品在 AE 的真实量（不读未标记）。 */
-    private long countMEItems(MTEHatchInputBus bus, ItemStack need) {
-        if (!(bus instanceof MTEHatchInputBusME me)) return 0;
-        if (!meMarked(me, need)) return 0;
-        appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> sg = meMonitor(me);
-        if (sg == null) return 0;
-        long t = 0;
-        for (appeng.api.storage.data.IAEItemStack ae : sg.getStorageList()) {
-            if (ae != null && GTUtility.areStacksEqual(need, ae.getItemStack())) t += ae.getStackSize();
-        }
-        return t;
-    }
-
-    /** 只抽取标记内物品（AE MODULATE）。 */
-    private int extractMEItems(MTEHatchInputBus bus, ItemStack need, boolean simulate) {
-        if (!(bus instanceof MTEHatchInputBusME me)) return 0;
-        if (!meMarked(me, need)) return 0;
-        appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> sg = meMonitor(me);
-        if (sg == null) return 0;
-        try {
-            appeng.api.storage.data.IAEItemStack ae = appeng.api.AEApi.instance()
-                .storage()
-                .createItemStack(need.copy());
-            appeng.api.storage.data.IAEItemStack res = sg.extractItems(
-                ae,
-                simulate ? appeng.api.config.Actionable.SIMULATE : appeng.api.config.Actionable.MODULATE,
-                new appeng.api.networking.security.BaseActionSource() {});
-            return res == null ? 0 : (int) res.getStackSize();
-        } catch (Throwable t) {
-            return 0;
-        }
-    }
-
     private boolean consumeInputItem(ItemStack need, boolean simulate) {
         if (need == null || need.stackSize <= 0) return true;
-        int amount = need.stackSize;
-        // 精确统计：跨输入总线所有槽 + 双输入仓 + 物品缓存仓
-        int available = 0;
+        // 缓存仓最先（GT 不认识自定义缓存）
+        ItemStack rem = need.copy();
         for (MTEHatchLinePackCache cache : mItemCaches) {
-            available += cache.extractItem(need, true);
+            if (rem.stackSize <= 0) break;
+            rem.stackSize -= cache.extractItem(rem, simulate);
         }
-        for (MTEHatchInputBus bus : mInputBusses) {
-            if (bus == null || !bus.isValid() || bus instanceof MTEHatchInputBusME) continue;
-            for (int i = 0; i < bus.getSizeInventory(); i++) {
-                ItemStack slot = bus.getStackInSlot(i);
-                if (slot != null && GTUtility.areStacksEqual(need, slot)) available += slot.stackSize;
-            }
-        }
-        for (MTEHatchInputBus bus : mInputBusses)
-            if (bus instanceof MTEHatchInputBusME) available += countMEItems(bus, need);
+        if (rem.stackSize <= 0) return true;
+        // GT 原生 depleteInput：普通总线/ME存储总线(extracted)/流体单元，与原版控制器同路径
+        if (depleteInput(rem, simulate)) return true;
+        // 双输入仓兜底
+        int remaining = rem.stackSize;
         for (IDualInputHatch hatch : mDualInputHatches) {
+            if (remaining <= 0) break;
             if (hatch == null) continue;
             java.util.Iterator<? extends IDualInputInventory> it = hatch.inventories();
-            while (it.hasNext()) {
+            while (it.hasNext() && remaining > 0) {
                 ItemStack[] slots = it.next()
                     .getItemInputs();
                 if (slots == null) continue;
                 for (ItemStack slot : slots) {
-                    if (slot != null && GTUtility.areStacksEqual(need, slot)) available += slot.stackSize;
-                }
-            }
-        }
-        if (available >= amount) {
-            if (simulate) return true;
-            int remaining = amount;
-            for (MTEHatchLinePackCache cache : mItemCaches) {
-                if (remaining <= 0) break;
-                ItemStack take = need.copy();
-                take.stackSize = remaining;
-                int got = cache.extractItem(take, false);
-                remaining -= got;
-            }
-            for (MTEHatchInputBus bus : mInputBusses) {
-                if (remaining <= 0) break;
-                if (bus == null || !bus.isValid() || bus instanceof MTEHatchInputBusME) continue;
-                for (int i = 0; i < bus.getSizeInventory() && remaining > 0; i++) {
-                    ItemStack slot = bus.getStackInSlot(i);
                     if (slot == null || !GTUtility.areStacksEqual(need, slot)) continue;
                     int take = Math.min(remaining, slot.stackSize);
-                    slot.stackSize -= take;
+                    if (!simulate) slot.stackSize -= take;
                     remaining -= take;
-                    bus.setInventorySlotContents(i, slot.stackSize <= 0 ? null : slot);
+                    if (remaining <= 0) break;
                 }
             }
-            for (MTEHatchInputBus bus : mInputBusses) {
-                if (remaining <= 0) break;
-                if (!(bus instanceof MTEHatchInputBusME)) continue;
-                ItemStack take = need.copy();
-                take.stackSize = remaining;
-                remaining -= extractMEItems(bus, take, false);
-            }
-            for (IDualInputHatch hatch : mDualInputHatches) {
-                if (remaining <= 0) break;
-                if (hatch == null) continue;
-                java.util.Iterator<? extends IDualInputInventory> it = hatch.inventories();
-                while (it.hasNext() && remaining > 0) {
-                    ItemStack[] slots = it.next()
-                        .getItemInputs();
-                    if (slots == null) continue;
-                    for (ItemStack slot : slots) {
-                        if (slot == null || !GTUtility.areStacksEqual(need, slot)) continue;
-                        int take = Math.min(remaining, slot.stackSize);
-                        slot.stackSize -= take;
-                        remaining -= take;
-                        if (remaining <= 0) break;
-                    }
-                }
-            }
-            return remaining <= 0;
         }
-        // 物理槽不足：回退 GT（ME 总线 / 流体单元）
-        return depleteInput(need, simulate);
+        return remaining <= 0;
     }
 
-    /** 流体消耗：GT 常规路径（输入仓，跨仓累计）→ 双输入仓累计兜底（跨槽拆取）。 */
     /** 流体相等：identity 或注册名相同（兼容同名不同 Fluid 实例）。 */
     private static boolean sameFluid(net.minecraftforge.fluids.FluidStack a, net.minecraftforge.fluids.Fluid b) {
         if (a == null || a.getFluid() == null || b == null) return false;
@@ -1355,14 +1237,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     private long countAvailableItem(ItemStack per) {
         long t = 0;
         for (MTEHatchLinePackCache cache : mItemCaches) t += cache.countItem(per);
-        for (MTEHatchInputBus bus : mInputBusses) {
-            if (bus == null || !bus.isValid() || bus instanceof MTEHatchInputBusME) continue;
-            for (int i = 0; i < bus.getSizeInventory(); i++) {
-                ItemStack slot = bus.getStackInSlot(i);
-                if (slot != null && GTUtility.areStacksEqual(per, slot)) t += slot.stackSize;
-            }
+        for (ItemStack slot : getStoredInputs()) {
+            if (slot != null && GTUtility.areStacksEqual(per, slot)) t += slot.stackSize;
         }
-        for (MTEHatchInputBus bus : mInputBusses) if (bus instanceof MTEHatchInputBusME) t += countMEItems(bus, per);
         for (IDualInputHatch hatch : mDualInputHatches) {
             if (hatch == null) continue;
             java.util.Iterator<? extends IDualInputInventory> it = hatch.inventories();
@@ -1460,6 +1337,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             }
         }
         if (runAmt > 0) consumeInputFluid(new FluidStack(mod.special.runFluid, runAmt), false);
+        try {
+            endRecipeProcessing();
+        } catch (Throwable ignored) {}
         mod.running = true;
         mod.progress = 0;
         if (mod.duration <= 0) mod.duration = Math.max(1, r.mDuration);
