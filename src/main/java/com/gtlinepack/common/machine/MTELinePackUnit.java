@@ -976,8 +976,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     private appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> meMonitor(MTEHatchInputBusME me) {
         try {
-            return me.getProxy()
-                .getStorage()
+            appeng.me.helpers.AENetworkProxy proxy = me.getProxy();
+            if (!proxy.isReady()) proxy.onReady();
+            return proxy.getStorage()
                 .getItemInventory();
         } catch (Throwable t) {
             return null;
