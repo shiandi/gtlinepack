@@ -966,7 +966,11 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     private long countMEItems(MTEHatchInputBus bus, ItemStack need) {
         if (!(bus instanceof MTEHatchInputBusME)) return 0;
         long t = 0;
+        MTEHatchInputBusME me = (MTEHatchInputBusME) bus;
         for (int i = 0; i < bus.getSizeInventory(); i++) {
+            try {
+                me.updateInformationSlot(i);
+            } catch (Throwable ignored) {}
             ItemStack slot = bus.getStackInSlot(i);
             if (slot != null && GTUtility.areStacksEqual(need, slot)) t += slot.stackSize;
         }
@@ -979,6 +983,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         if (simulate) return (int) countMEItems(bus, need);
         int remaining = need.stackSize;
         for (int i = 0; i < bus.getSizeInventory() && remaining > 0; i++) {
+            try {
+                me.updateInformationSlot(i);
+            } catch (Throwable ignored) {}
             ItemStack slot = bus.getStackInSlot(i);
             if (slot == null || !GTUtility.areStacksEqual(need, slot)) continue;
             int take = Math.min(remaining, slot.stackSize);
