@@ -460,6 +460,7 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
     private void adjust(int firstLine, int d) {
         int v = Math.max(0, Math.min(clientVoltCap, machine.moduleVoltage[firstLine] + d));
         for (int k = 0; k < ROWS && firstLine + k < machine.moduleCount; k++) machine.moduleVoltage[firstLine + k] = v;
+        voltSync[firstLine / ROWS].setValue(v); // C2S：服务端写入整机电压，否则停留自动
         markDirty();
     }
 
@@ -467,6 +468,7 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
         int mcap = Math.max(1, machine.clientParallelCap);
         int v = Math.max(1, Math.min(mcap, machine.moduleParallel[firstLine] + d));
         for (int k = 0; k < ROWS && firstLine + k < machine.moduleCount; k++) machine.moduleParallel[firstLine + k] = v;
+        paraSync[firstLine / ROWS].setValue(v); // C2S：服务端写入整机并行
         markDirty();
     }
 
