@@ -1049,7 +1049,8 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                 if (slot != null && GTUtility.areStacksEqual(need, slot)) available += slot.stackSize;
             }
         }
-        for (MTEHatchInputBus bus : mInputBusses) available += countMEItems(bus, need);
+        for (MTEHatchInputBus bus : mInputBusses)
+            if (bus instanceof MTEHatchInputBusME) available += countMEItems(bus, need);
         for (IDualInputHatch hatch : mDualInputHatches) {
             if (hatch == null) continue;
             java.util.Iterator<? extends IDualInputInventory> it = hatch.inventories();
@@ -1086,6 +1087,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             }
             for (MTEHatchInputBus bus : mInputBusses) {
                 if (remaining <= 0) break;
+                if (!(bus instanceof MTEHatchInputBusME)) continue;
                 ItemStack take = need.copy();
                 take.stackSize = remaining;
                 remaining -= extractMEItems(bus, take, false);
@@ -1376,7 +1378,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                 if (slot != null && GTUtility.areStacksEqual(per, slot)) t += slot.stackSize;
             }
         }
-        for (MTEHatchInputBus bus : mInputBusses) t += countMEItems(bus, per);
+        for (MTEHatchInputBus bus : mInputBusses) if (bus instanceof MTEHatchInputBusME) t += countMEItems(bus, per);
         for (IDualInputHatch hatch : mDualInputHatches) {
             if (hatch == null) continue;
             java.util.Iterator<? extends IDualInputInventory> it = hatch.inventories();
