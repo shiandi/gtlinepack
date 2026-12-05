@@ -968,9 +968,19 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     }
 
     /** 物品消耗：GT 常规路径（输入总线/输入仓）→ 双输入仓（可编程大仓）兜底。 */
-    /** ME 存储输入总线：直接查 AE 网络可用量（本地槽为空）。 */
+    /** ME 存储总线只认标记槽内的物品，不读全网络。 */
+    private boolean isMarked(MTEHatchInputBusME me, ItemStack need) {
+        for (int i = 0; i < MTEHatchInputBusME.SLOT_COUNT; i++) {
+            ItemStack cfg = me.getSlotConfig(i);
+            if (cfg != null && GTUtility.areStacksEqual(need, cfg)) return true;
+        }
+        return false;
+    }
+
+    /** ME 存储输入总线：直接查 AE 网络可用量（仅限标记物品）。 */
     private long countMEItems(MTEHatchInputBus bus, ItemStack need) {
         if (!(bus instanceof MTEHatchInputBusME me)) return 0;
+        if (!isMarked(me, need)) return 0;
         try {
             appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> sg = me.getProxy()
                 .getStorage()
@@ -988,6 +998,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     /** ME 存储输入总线：从 AE 网络抽取（simulate 仅统计）。 */
     private int extractMEItems(MTEHatchInputBus bus, ItemStack need, boolean simulate) {
         if (!(bus instanceof MTEHatchInputBusME me)) return 0;
+        if (!isMarked(me, need)) return 0;
         try {
             appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> sg = me.getProxy()
                 .getStorage()
