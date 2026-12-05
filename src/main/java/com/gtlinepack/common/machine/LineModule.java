@@ -121,6 +121,8 @@ public final class LineModule {
             return false;
         }
         boolean slotsChanged = m != lastMachine || p != lastPattern || a != lastAux;
+        // 配置变化必须停止运行并重算功耗，否则 running 期间 computePower 被跳过→耗电停留旧值
+        stop();
         lastMachine = m;
         lastPattern = p;
         lastAux = a;
