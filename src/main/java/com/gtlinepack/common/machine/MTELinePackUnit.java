@@ -51,6 +51,7 @@ import gregtech.api.util.IGTHatchAdder;
 import gregtech.api.util.MultiblockTooltipBuilder;
 import gregtech.common.tileentities.machines.IDualInputHatch;
 import gregtech.common.tileentities.machines.IDualInputInventory;
+import gregtech.common.tileentities.machines.MTEHatchInputBusME;
 
 /**
  * GTLinePack 核心多方块：产线装箱机（M3b 骨架）。
@@ -802,12 +803,18 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             int n = 0;
             for (net.minecraftforge.fluids.FluidStack f : fluids) {
                 if (f == null || f.amount <= 0) continue;
+                long real = f.amount;
+                try {
+                    real = depleteInputQuantity(
+                        new net.minecraftforge.fluids.FluidStack(f.getFluid(), Integer.MAX_VALUE),
+                        true);
+                } catch (Throwable ignored) {}
                 sb.append(" §f")
                     .append(f.getLocalizedName())
                     .append("[")
                     .append(net.minecraftforge.fluids.FluidRegistry.getFluidName(f.getFluid()))
                     .append("]=")
-                    .append(f.amount)
+                    .append(real)
                     .append("mB");
                 if (++n >= 8) break;
             }
@@ -826,6 +833,24 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                     .append('x')
                     .append(s.getDisplayName());
                 if (++n >= 8) break;
+            }
+            for (MTEHatchInputBus bus : mInputBusses) {
+                if (!(bus instanceof MTEHatchInputBusME me) || n >= 8) continue;
+                try {
+                    for (appeng.api.storage.data.IAEItemStack ae : me.getProxy()
+                        .getStorage()
+                        .getItemInventory()
+                        .getStorageList()) {
+                        if (ae == null || n >= 8) continue;
+                        ib.append(" §b")
+                            .append(ae.getStackSize())
+                            .append('x')
+                            .append(
+                                ae.getItemStack()
+                                    .getDisplayName());
+                        n++;
+                    }
+                } catch (Throwable ignored) {}
             }
             if (n == 0) ib.append(" §8无");
             player.addChatMessage(new net.minecraft.util.ChatComponentText(ib.toString()));
@@ -943,6 +968,44 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     }
 
     /** 物品消耗：GT 常规路径（输入总线/输入仓）→ 双输入仓（可编程大仓）兜底。 */
+    /** ME 存储输入总线：直接查 AE 网络可用量（本地槽为空）。 */
+    private long countMEItems(MTEHatchInputBus bus, ItemStack need) {
+        if (!(bus instanceof MTEHatchInputBusME me)) return 0;
+        try {
+            appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> sg = me.getProxy()
+                .getStorage()
+                .getItemInventory();
+            long t = 0;
+            for (appeng.api.storage.data.IAEItemStack ae : sg.getStorageList()) {
+                if (ae != null && GTUtility.areStacksEqual(need, ae.getItemStack())) t += ae.getStackSize();
+            }
+            return t;
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    /** ME 存储输入总线：从 AE 网络抽取（simulate 仅统计）。 */
+    private int extractMEItems(MTEHatchInputBus bus, ItemStack need, boolean simulate) {
+        if (!(bus instanceof MTEHatchInputBusME me)) return 0;
+        try {
+            appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> sg = me.getProxy()
+                .getStorage()
+                .getItemInventory();
+            ItemStack req = need.copy();
+            appeng.api.storage.data.IAEItemStack ae = appeng.api.AEApi.instance()
+                .storage()
+                .createItemStack(req);
+            appeng.api.storage.data.IAEItemStack res = sg.extractItems(
+                ae,
+                simulate ? appeng.api.config.Actionable.SIMULATE : appeng.api.config.Actionable.MODULATE,
+                new appeng.api.networking.security.BaseActionSource() {});
+            return res == null ? 0 : (int) res.getStackSize();
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
     private boolean consumeInputItem(ItemStack need, boolean simulate) {
         if (need == null || need.stackSize <= 0) return true;
         int amount = need.stackSize;
@@ -954,6 +1017,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         for (ItemStack slot : getStoredInputs()) {
             if (slot != null && GTUtility.areStacksEqual(need, slot)) available += slot.stackSize;
         }
+        for (MTEHatchInputBus bus : mInputBusses) available += countMEItems(bus, need);
         for (IDualInputHatch hatch : mDualInputHatches) {
             if (hatch == null) continue;
             java.util.Iterator<? extends IDualInputInventory> it = hatch.inventories();
@@ -987,6 +1051,12 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                     remaining -= take;
                     bus.setInventorySlotContents(i, slot.stackSize <= 0 ? null : slot);
                 }
+            }
+            for (MTEHatchInputBus bus : mInputBusses) {
+                if (remaining <= 0) break;
+                ItemStack take = need.copy();
+                take.stackSize = remaining;
+                remaining -= extractMEItems(bus, take, false);
             }
             for (IDualInputHatch hatch : mDualInputHatches) {
                 if (remaining <= 0) break;
@@ -1270,6 +1340,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         for (ItemStack slot : getStoredInputs()) {
             if (slot != null && GTUtility.areStacksEqual(per, slot)) t += slot.stackSize;
         }
+        for (MTEHatchInputBus bus : mInputBusses) t += countMEItems(bus, per);
         for (IDualInputHatch hatch : mDualInputHatches) {
             if (hatch == null) continue;
             java.util.Iterator<? extends IDualInputInventory> it = hatch.inventories();
