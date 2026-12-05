@@ -935,12 +935,8 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         for (MTEHatchLinePackCache cache : mItemCaches) {
             available += cache.extractItem(need, true);
         }
-        for (MTEHatchInputBus bus : mInputBusses) {
-            if (bus == null || !bus.isValid()) continue;
-            for (int i = 0; i < bus.getSizeInventory(); i++) {
-                ItemStack slot = bus.getStackInSlot(i);
-                if (slot != null && GTUtility.areStacksEqual(need, slot)) available += slot.stackSize;
-            }
+        for (ItemStack slot : getStoredInputs()) {
+            if (slot != null && GTUtility.areStacksEqual(need, slot)) available += slot.stackSize;
         }
         for (IDualInputHatch hatch : mDualInputHatches) {
             if (hatch == null) continue;
@@ -1017,9 +1013,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         }
         int gtAvail = 0;
         try {
-            for (FluidStack st : getStoredFluids()) {
-                if (sameFluid(st, need.getFluid())) gtAvail += st.amount;
-            }
+            gtAvail = depleteInputQuantity(new FluidStack(need.getFluid(), Integer.MAX_VALUE), true);
         } catch (Throwable ignored) {}
         int dualAvail = 0;
         for (IDualInputHatch hatch : mDualInputHatches) {
@@ -1044,22 +1038,10 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             remaining -= cache.drainFluid(need.getFluid(), remaining, true);
         }
         if (remaining > 0) {
-            // 按注册名选罐、用该罐自身 Fluid 实例 drain（兼容同名不同实例）
-            for (MTEHatchInput hatch : mInputHatches) {
-                if (remaining <= 0) break;
-                if (hatch == null || !hatch.isValid()) continue;
-                FluidTankInfo[] infos = hatch.getTankInfo(ForgeDirection.UNKNOWN);
-                if (infos == null) continue;
-                for (FluidTankInfo info : infos) {
-                    if (remaining <= 0) break;
-                    if (info == null || info.fluid == null || info.fluid.amount <= 0) continue;
-                    if (!sameFluid(info.fluid, need.getFluid())) continue;
-                    int take = Math.min(remaining, info.fluid.amount);
-                    FluidStack drained = hatch
-                        .drain(ForgeDirection.UNKNOWN, new FluidStack(info.fluid.getFluid(), take), true);
-                    if (drained != null) remaining -= drained.amount;
-                }
-            }
+            // GT 原生 depleteInputQuantity：ME 输入仓/普通罐跨罐累计（getTankInfo 对 ME 只返回1mB占位）
+            try {
+                remaining -= depleteInputQuantity(new FluidStack(need.getFluid(), remaining), false);
+            } catch (Throwable ignored) {}
         }
         if (remaining > 0) {
             for (IDualInputHatch hatch : mDualInputHatches) {
@@ -1269,12 +1251,8 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     private long countAvailableItem(ItemStack per) {
         long t = 0;
         for (MTEHatchLinePackCache cache : mItemCaches) t += cache.countItem(per);
-        for (MTEHatchInputBus bus : mInputBusses) {
-            if (bus == null || !bus.isValid()) continue;
-            for (int i = 0; i < bus.getSizeInventory(); i++) {
-                ItemStack slot = bus.getStackInSlot(i);
-                if (slot != null && GTUtility.areStacksEqual(per, slot)) t += slot.stackSize;
-            }
+        for (ItemStack slot : getStoredInputs()) {
+            if (slot != null && GTUtility.areStacksEqual(per, slot)) t += slot.stackSize;
         }
         for (IDualInputHatch hatch : mDualInputHatches) {
             if (hatch == null) continue;
@@ -1295,9 +1273,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         long t = 0;
         for (MTEHatchLinePackCache cache : mFluidCaches) t += cache.countFluid(f);
         try {
-            for (FluidStack st : getStoredFluids()) {
-                if (sameFluid(st, f)) t += st.amount;
-            }
+            t += depleteInputQuantity(new net.minecraftforge.fluids.FluidStack(f, Integer.MAX_VALUE), true);
         } catch (Throwable ignored) {}
         for (IDualInputHatch hatch : mDualInputHatches) {
             if (hatch == null || !hatch.supportsFluids()) continue;
