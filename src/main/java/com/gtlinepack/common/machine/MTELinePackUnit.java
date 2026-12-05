@@ -968,23 +968,45 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     }
 
     /** 物品消耗：GT 常规路径（输入总线/输入仓）→ 双输入仓（可编程大仓）兜底。 */
-    /** ME 存储总线只认标记槽内的物品，不读全网络。 */
-    private boolean isMarked(MTEHatchInputBusME me, ItemStack need) {
-        for (int i = 0; i < MTEHatchInputBusME.SLOT_COUNT; i++) {
-            ItemStack cfg = me.getSlotConfig(i);
-            if (cfg != null && GTUtility.areStacksEqual(need, cfg)) return true;
+    /** 反射取任意 AE 输入总线的物品 monitor（GT/进阶/其他mod 通用）。 */
+    @SuppressWarnings("unchecked")
+    private appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> meMonitor(MTEHatchInputBus bus) {
+        try {
+            Object proxy = bus.getClass()
+                .getMethod("getProxy")
+                .invoke(bus);
+            Object storage = proxy.getClass()
+                .getMethod("getStorage")
+                .invoke(proxy);
+            return (appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack>) storage.getClass()
+                .getMethod("getItemInventory")
+                .invoke(storage);
+        } catch (Throwable t) {
+            return null;
         }
-        return false;
     }
 
-    /** ME 存储输入总线：直接查 AE 网络可用量（仅限标记物品）。 */
+    /** 有标记槽则只认标记；无过滤的 ME 输入总线按其设计暴露全网络。 */
+    private boolean meMarked(MTEHatchInputBus bus, ItemStack need) {
+        boolean hasFilter = false;
+        for (int i = 0; i < bus.getSizeInventory(); i++) {
+            ItemStack cfg = null;
+            try {
+                cfg = (ItemStack) bus.getClass()
+                    .getMethod("getSlotConfig", int.class)
+                    .invoke(bus, i);
+            } catch (Throwable ignored) {}
+            if (cfg == null) continue;
+            hasFilter = true;
+            if (GTUtility.areStacksEqual(need, cfg)) return true;
+        }
+        return !hasFilter;
+    }
+
     private long countMEItems(MTEHatchInputBus bus, ItemStack need) {
-        if (!(bus instanceof MTEHatchInputBusME me)) return 0;
-        if (!isMarked(me, need)) return 0;
+        appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> sg = meMonitor(bus);
+        if (sg == null || !meMarked(bus, need)) return 0;
         try {
-            appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> sg = me.getProxy()
-                .getStorage()
-                .getItemInventory();
             long t = 0;
             for (appeng.api.storage.data.IAEItemStack ae : sg.getStorageList()) {
                 if (ae != null && GTUtility.areStacksEqual(need, ae.getItemStack())) t += ae.getStackSize();
@@ -995,18 +1017,13 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         }
     }
 
-    /** ME 存储输入总线：从 AE 网络抽取（simulate 仅统计）。 */
     private int extractMEItems(MTEHatchInputBus bus, ItemStack need, boolean simulate) {
-        if (!(bus instanceof MTEHatchInputBusME me)) return 0;
-        if (!isMarked(me, need)) return 0;
+        appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> sg = meMonitor(bus);
+        if (sg == null || !meMarked(bus, need)) return 0;
         try {
-            appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> sg = me.getProxy()
-                .getStorage()
-                .getItemInventory();
-            ItemStack req = need.copy();
             appeng.api.storage.data.IAEItemStack ae = appeng.api.AEApi.instance()
                 .storage()
-                .createItemStack(req);
+                .createItemStack(need.copy());
             appeng.api.storage.data.IAEItemStack res = sg.extractItems(
                 ae,
                 simulate ? appeng.api.config.Actionable.SIMULATE : appeng.api.config.Actionable.MODULATE,
