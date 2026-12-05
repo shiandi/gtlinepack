@@ -835,14 +835,17 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                 if (++n >= 8) break;
             }
             for (MTEHatchInputBus bus : mInputBusses) {
-                if (!(bus instanceof MTEHatchInputBusME) || n >= 8) continue;
-                for (int i = 0; i < bus.getSizeInventory() && n < 8; i++) {
-                    ItemStack s = bus.getStackInSlot(i);
-                    if (s == null || s.stackSize <= 0) continue;
+                if (!(bus instanceof MTEHatchInputBusME me) || n >= 8) continue;
+                appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> sg = meMonitor(me);
+                if (sg == null) continue;
+                for (appeng.api.storage.data.IAEItemStack ae : sg.getStorageList()) {
+                    if (ae == null || n >= 8 || !meMarked(me, ae.getItemStack())) continue;
                     ib.append(" §b")
-                        .append(s.stackSize)
+                        .append(ae.getStackSize())
                         .append('x')
-                        .append(s.getDisplayName());
+                        .append(
+                            ae.getItemStack()
+                                .getDisplayName());
                     n++;
                 }
             }
@@ -962,40 +965,56 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     }
 
     /** 物品消耗：GT 常规路径（输入总线/输入仓）→ 双输入仓（可编程大仓）兜底。 */
-    /** GT 存储总线 getStackInSlot 返回 slot.extracted（按标记从AE模拟抽取的真实量），只读它即尊重标记、不查全网络。 */
+    /** 标记过滤：只认 getSlotConfig 标记的物品种类（直接调用，不依赖刷新/extracted）。 */
+    private boolean meMarked(MTEHatchInputBusME me, ItemStack need) {
+        for (int i = 0; i < me.getSizeInventory(); i++) {
+            ItemStack cfg = me.getSlotConfig(i);
+            if (cfg != null && GTUtility.areStacksEqual(need, cfg)) return true;
+        }
+        return false;
+    }
+
+    private appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> meMonitor(MTEHatchInputBusME me) {
+        try {
+            return me.getProxy()
+                .getStorage()
+                .getItemInventory();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 只统计标记内物品在 AE 的真实量（不读未标记）。 */
     private long countMEItems(MTEHatchInputBus bus, ItemStack need) {
-        if (!(bus instanceof MTEHatchInputBusME)) return 0;
+        if (!(bus instanceof MTEHatchInputBusME me)) return 0;
+        if (!meMarked(me, need)) return 0;
+        appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> sg = meMonitor(me);
+        if (sg == null) return 0;
         long t = 0;
-        MTEHatchInputBusME me = (MTEHatchInputBusME) bus;
-        for (int i = 0; i < bus.getSizeInventory(); i++) {
-            try {
-                me.updateInformationSlot(i);
-            } catch (Throwable ignored) {}
-            ItemStack slot = bus.getStackInSlot(i);
-            if (slot != null && GTUtility.areStacksEqual(need, slot)) t += slot.stackSize;
+        for (appeng.api.storage.data.IAEItemStack ae : sg.getStorageList()) {
+            if (ae != null && GTUtility.areStacksEqual(need, ae.getItemStack())) t += ae.getStackSize();
         }
         return t;
     }
 
-    /** 扣料：decrStackSize 减少 extracted，再 endRecipeProcessing 从 AE 抽差额（GT 原生机制）。 */
+    /** 只抽取标记内物品（AE MODULATE）。 */
     private int extractMEItems(MTEHatchInputBus bus, ItemStack need, boolean simulate) {
         if (!(bus instanceof MTEHatchInputBusME me)) return 0;
-        if (simulate) return (int) countMEItems(bus, need);
-        int remaining = need.stackSize;
-        for (int i = 0; i < bus.getSizeInventory() && remaining > 0; i++) {
-            try {
-                me.updateInformationSlot(i);
-            } catch (Throwable ignored) {}
-            ItemStack slot = bus.getStackInSlot(i);
-            if (slot == null || !GTUtility.areStacksEqual(need, slot)) continue;
-            int take = Math.min(remaining, slot.stackSize);
-            bus.decrStackSize(i, take);
-            remaining -= take;
-        }
+        if (!meMarked(me, need)) return 0;
+        appeng.api.storage.IMEMonitor<appeng.api.storage.data.IAEItemStack> sg = meMonitor(me);
+        if (sg == null) return 0;
         try {
-            me.endRecipeProcessing(this);
-        } catch (Throwable ignored) {}
-        return need.stackSize - remaining;
+            appeng.api.storage.data.IAEItemStack ae = appeng.api.AEApi.instance()
+                .storage()
+                .createItemStack(need.copy());
+            appeng.api.storage.data.IAEItemStack res = sg.extractItems(
+                ae,
+                simulate ? appeng.api.config.Actionable.SIMULATE : appeng.api.config.Actionable.MODULATE,
+                new appeng.api.networking.security.BaseActionSource() {});
+            return res == null ? 0 : (int) res.getStackSize();
+        } catch (Throwable t) {
+            return 0;
+        }
     }
 
     private boolean consumeInputItem(ItemStack need, boolean simulate) {
