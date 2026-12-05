@@ -400,14 +400,26 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         for (LineModule mod : mModules) {
             if (mod.running && tickRunning(mod, rate)) anyRunning = true;
         }
-        // 每tick：刷新ME extracted→启动空闲模块→统一抽差额（对齐原版对库存变化的即时反应）
-        try {
-            startRecipeProcessing();
-        } catch (Throwable ignored) {}
-        startModules();
-        try {
-            endRecipeProcessing();
-        } catch (Throwable ignored) {}
+        // 开销优化：仅当存在可启动的空闲/缺料模块时才走 ME 刷新→启动→抽差额；
+        // 全部运行中时跳过（运行模块不读ME），与原版"空闲才checkRecipe"一致且保持≤1tick反应
+        boolean anyStartable = false;
+        for (LineModule mod : mModules) {
+            if (!mod.running && mod.state != LineModule.State.DISABLED && mod.matchOk()) {
+                anyStartable = true;
+                break;
+            }
+        }
+        if (anyStartable) {
+            try {
+                startRecipeProcessing();
+            } catch (Throwable ignored) {}
+            boolean started = startModules();
+            if (started) {
+                try {
+                    endRecipeProcessing();
+                } catch (Throwable ignored) {}
+            }
+        }
         for (LineModule mod : mModules) {
             if (
                 !mod.running && mod.matchOk()
@@ -1171,7 +1183,8 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     }
 
     /** 按拓扑层级从前到后尝试启动（前线配方优先拿料）。 */
-    private void startModules() {
+    private boolean startModules() {
+        boolean started = false;
         // 高级仓：一台机器同一时刻只跑一条配方（自上而下，无料的跳过给下一条机会）
         java.util.HashSet<String> advBusy = new java.util.HashSet<>();
         for (LineModule mod : mModules) {
@@ -1187,10 +1200,12 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                 gk = adv.groupKey(mod.row);
                 if (advBusy.contains(gk)) continue;
             }
-            if (tryStart(mod) && gk != null) {
-                advBusy.add(gk);
+            if (tryStart(mod)) {
+                started = true;
+                if (gk != null) advBusy.add(gk);
             }
         }
+        return started;
     }
 
     /** 产物去处检查：有产物但既无输出口也无缓存仓 -> 返回原因，否则 null。 */
