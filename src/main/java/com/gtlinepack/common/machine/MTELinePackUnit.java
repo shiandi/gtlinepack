@@ -100,10 +100,13 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     private static final int CASING_META = 0;
     private static final int HINT_CASING = 1;
 
-    /** 5×5×5 中空：外壳 C 可被仓室替换，内部 3×3×3 空腔（-），控制器在正面中心 ~。 */
-    private static final String[][] SHAPE = new String[][] { { "CCCCC", "CCCCC", "CCCCC", "CCCCC", "CCCCC" },
-        { "CCCCC", "C---C", "C---C", "C---C", "CCCCC" }, { "CC~CC", "C---C", "C---C", "C---C", "CCCCC" },
-        { "CCCCC", "C---C", "C---C", "C---C", "CCCCC" }, { "CCCCC", "CCCCC", "CCCCC", "CCCCC", "CCCCC" } };
+    /** 竖直塔式（参考蒸馏塔）：3×3 底(控制器~)+中空层+实心顶，高度3–12=容量。 */
+    private static final String STRUCTURE_PIECE_BASE = "base";
+    private static final String STRUCTURE_PIECE_LAYER = "layer";
+    private static final String STRUCTURE_PIECE_TOP = "top";
+    private static final String[][] SHAPE_BASE = { { "C~C", "CCC", "CCC" } };
+    private static final String[][] SHAPE_LAYER = { { "CCC", "C-C", "CCC" } };
+    private static final String[][] SHAPE_TOP = { { "CCC", "CCC", "CCC" } };
 
     private static final Block[] TIER_CASING_BLOCK = { GregTechAPI.sBlockCasings2, GregTechAPI.sBlockCasings4,
         GregTechAPI.sBlockCasings4 };
@@ -157,7 +160,10 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         Block casing = TIER_CASING_BLOCK[idx];
         int meta = TIER_CASING_META[idx];
         return StructureDefinition.<MTELinePackUnit>builder()
-            .addShape(STRUCTURE_PIECE_MAIN, transpose(SHAPE))
+            .addShape(STRUCTURE_PIECE_BASE, transpose(SHAPE_BASE))
+            .addShape(STRUCTURE_PIECE_LAYER, transpose(SHAPE_LAYER))
+            .addShape(STRUCTURE_PIECE_TOP, transpose(SHAPE_TOP))
+            .addChannel(gregtech.common.misc.GTStructureChannels.STRUCTURE_HEIGHT.get(), 3, 12)
             .addElement(
                 'C',
                 neiFriendly(
@@ -265,13 +271,40 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     @Override
     public void construct(ItemStack stackSize, boolean hintsOnly) {
-        buildPiece(STRUCTURE_PIECE_MAIN, stackSize, hintsOnly, 2, 2, 0);
+        int h = gregtech.common.misc.GTStructureChannels.STRUCTURE_HEIGHT.getValueLimited(stackSize, 3, 12);
+        buildPiece(STRUCTURE_PIECE_BASE, stackSize, hintsOnly, 1, 0, 0);
+        for (int y = 1; y < h - 1; y++) buildPiece(STRUCTURE_PIECE_LAYER, stackSize, hintsOnly, 1, y, 0);
+        buildPiece(STRUCTURE_PIECE_TOP, stackSize, hintsOnly, 1, h - 1, 0);
     }
 
     @Override
     public int survivalConstruct(ItemStack stackSize, int elementBudget, ISurvivalBuildEnvironment env) {
         if (mMachine) return -1;
-        return survivalBuildPiece(STRUCTURE_PIECE_MAIN, stackSize, 2, 2, 0, elementBudget, env, false, true);
+        int h = gregtech.common.misc.GTStructureChannels.STRUCTURE_HEIGHT.getValueLimited(stackSize, 3, 12);
+        int used = survivalBuildPiece(STRUCTURE_PIECE_BASE, stackSize, 1, 0, 0, elementBudget, env, false, true);
+        for (int y = 1; y < h - 1 && used >= 0; y++) used = survivalBuildPiece(
+            STRUCTURE_PIECE_LAYER,
+            stackSize,
+            1,
+            y,
+            0,
+            elementBudget - used,
+            env,
+            false,
+            true);
+        if (
+            used >= 0
+        ) used = survivalBuildPiece(
+            STRUCTURE_PIECE_TOP,
+            stackSize,
+            1,
+            h - 1,
+            0,
+            elementBudget - used,
+            env,
+            false,
+            true);
+        return used;
     }
 
     @Override
@@ -285,7 +318,21 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     @Override
     public void checkMachine(IGregTechTileEntity aBaseMetaTileEntity, ItemStack aStack,
         java.util.List<gregtech.api.structure.error.StructureError> errors) {
-        boolean piece = checkPiece(STRUCTURE_PIECE_MAIN, 2, 2, 0);
+        boolean piece = checkPiece(STRUCTURE_PIECE_BASE, 1, 0, 0);
+        int h = 1;
+        boolean top = false;
+        while (piece && h < 12) {
+            if (checkPiece(STRUCTURE_PIECE_LAYER, 1, h, 0)) {
+                h++;
+                continue;
+            }
+            if (checkPiece(STRUCTURE_PIECE_TOP, 1, h, 0)) {
+                top = true;
+                break;
+            }
+            piece = false;
+        }
+        if (piece && (!top || h + 1 < 3)) piece = false;
         boolean powered = !mEnergyHatches.isEmpty() || !mExoticEnergyHatches.isEmpty();
         boolean maintained = !mMaintenanceHatches.isEmpty();
         boolean casings = mCasingCount >= 1;
@@ -1674,6 +1721,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         final MultiblockTooltipBuilder tt = new MultiblockTooltipBuilder();
         tt.addMachineType("Line Packager, GTLinePack")
             .addInfo("把整条产线打包进一个多方块结构。")
+            .addInfo("§b竖直塔式：3×3 底+中空层+实心顶，高度3–12（越高可放仓室越多）。")
             .addInfo("§b可放置物品/流体缓存仓存放中间产物（只出不进）。")
             .addInfo("§b支持时间瓶/无用之杖加速（只加速进度，不增加耗电）。")
             .beginStructureBlock(5, 5, 5, false)
