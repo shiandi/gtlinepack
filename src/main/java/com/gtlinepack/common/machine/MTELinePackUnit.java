@@ -503,8 +503,14 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             exoticEU = ExoticEnergyInputHelper.getTotalEuMulti(mExoticEnergyHatches);
         } catch (Throwable ignored) {}
         maxVoltage = Math.max(normalV, exoticV);
-        maxAmps = getMaxInputAmps();
+        long exoticAmps = 0;
+        try {
+            exoticAmps = ExoticEnergyInputHelper.getMaxWorkingInputAmpsMulti(mExoticEnergyHatches);
+        } catch (Throwable ignored) {}
+        maxAmps = getMaxInputAmps() + exoticAmps;
         maxEU = getMaxInputEu() + exoticEU;
+        // 兜底：未通电瞬间 getTotalEuMulti 可能为0，用 电压×安培 估算上限，保证防跳电门槛不跳过
+        if (maxEU <= 0 && maxVoltage > 0) maxEU = maxVoltage * Math.max(1, maxAmps);
         int energyTier = GTUtility.getTier(maxVoltage);
         voltageCapTier = Math.min(energyTier + 1, GTValues.VN.length - 1);
         int parCap = hostTier <= 1 ? 32 : hostTier == 2 ? 128 : 256;
