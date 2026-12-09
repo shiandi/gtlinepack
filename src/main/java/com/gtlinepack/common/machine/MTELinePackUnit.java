@@ -494,14 +494,18 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     }
 
     private void updatePowerInfo() {
-        maxVoltage = getMaxInputVoltage();
-        maxAmps = getMaxInputAmps();
-        maxEU = getMaxInputEu();
+        // 多A/无线/激光仓被GT注册为稀有能源仓(mExoticEnergyHatches)，须与普通仓合并检测
+        long normalV = getMaxInputVoltage();
         long exoticV = 0;
+        long exoticEU = 0;
         try {
             exoticV = ExoticEnergyInputHelper.getMaxInputVoltageMulti(mExoticEnergyHatches);
+            exoticEU = ExoticEnergyInputHelper.getTotalEuMulti(mExoticEnergyHatches);
         } catch (Throwable ignored) {}
-        int energyTier = GTUtility.getTier(Math.max(maxVoltage, exoticV));
+        maxVoltage = Math.max(normalV, exoticV);
+        maxAmps = getMaxInputAmps();
+        maxEU = getMaxInputEu() + exoticEU;
+        int energyTier = GTUtility.getTier(maxVoltage);
         voltageCapTier = Math.min(energyTier + 1, GTValues.VN.length - 1);
         int parCap = hostTier <= 1 ? 32 : hostTier == 2 ? 128 : 256;
         for (MTEHatchLinePackBus bus : mModuleBuses) {
@@ -1004,14 +1008,18 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     /** 扣电：常规能源仓（够才扣，避免部分扣除浪费）→ 稀有能量仓（GT 合并扣）。 */
     private boolean drainLinePower(long eu) {
         if (eu <= 0) return true;
-        long avail = 0;
+        // 普通仓先扣其存量(不浪费)，剩余交给稀有仓(多A/无线/激光，GT合并扣)
+        long normalAvail = 0;
         for (MTEHatchEnergy hatch : mEnergyHatches) {
             if (hatch == null || !hatch.isValid() || hatch.getBaseMetaTileEntity() == null) continue;
-            avail += hatch.getBaseMetaTileEntity()
+            normalAvail += hatch.getBaseMetaTileEntity()
                 .getStoredEU();
         }
-        if (avail >= eu && drainEnergyInput(eu)) return true;
-        return ExoticEnergyInputHelper.drainEnergy(eu, mExoticEnergyHatches);
+        long fromNormal = Math.min(eu, normalAvail);
+        if (fromNormal > 0) drainEnergyInput(fromNormal);
+        long rem = eu - fromNormal;
+        if (rem <= 0) return true;
+        return ExoticEnergyInputHelper.drainEnergy(rem, mExoticEnergyHatches);
     }
 
     /** 物品消耗：GT 常规路径（输入总线/输入仓）→ 双输入仓（可编程大仓）兜底。 */
