@@ -4,7 +4,6 @@ import com.gtlinepack.common.command.CommandGTLinePack;
 import com.gtlinepack.common.machine.MTELinePackUnit;
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackAdvBus;
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
-import com.gtlinepack.common.machine.hatches.MTEHatchLinePackCache;
 
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPostInitializationEvent;
@@ -70,29 +69,16 @@ public class CommonProxy {
                     GTLinePack.LOG.error("GTLinePack 主机 T" + tier + " 注册失败", t);
                 }
             }
-            for (int kind = 0; kind < 2; kind++) {
-                boolean fluid = kind == 0;
-                for (int tier = 1; tier <= 3; tier++) {
-                    try {
-                        int cid = findFreeMetaTileId();
-                        MTEHatchLinePackCache.assignedIds[kind][tier - 1] = cid;
-                        new MTEHatchLinePackCache(
-                            cid,
-                            "gtlinepack.cache_" + (fluid ? "fluid" : "item") + "_t" + tier,
-                            (fluid ? "流体缓存仓 T" : "物品缓存仓 T") + tier,
-                            tier,
-                            fluid);
-                        GTLinePack.LOG
-                            .info("GTLinePack cache hatch " + (fluid ? "fluid" : "item") + " T" + tier + " id " + cid);
-                    } catch (Throwable t) {
-                        GTLinePack.LOG.error("GTLinePack 缓存仓 " + (fluid ? "流体" : "物品") + " T" + tier + " 注册失败", t);
-                    }
-                }
-            }
+            // 旧「缓存仓」6 个 MTE ID 已废弃（中间产物改由整批同批直供），
+            // 这里保留 6 个 ID 空洞，避免高级模块仓等后续机器 ID 前移导致旧存档错位
+            int cacheVoidFrom = findFreeMetaTileId();
+            int cacheVoidTo = cacheVoidFrom + 6;
+            GTLinePack.LOG.info("GTLinePack: 已废弃缓存仓 ID 段 " + cacheVoidFrom + ".." + (cacheVoidTo - 1) + "（保留空洞，兼容旧存档）");
+
             String[] advNames = { "高级模块仓 T1", "高级模块仓 T2", "高级模块仓 T3" };
             for (int tier = 1; tier <= 3; tier++) {
                 try {
-                    int aid = findFreeMetaTileId();
+                    int aid = findFreeMetaTileId(cacheVoidTo);
                     MTEHatchLinePackAdvBus.assignedIds[tier - 1] = aid;
                     new MTEHatchLinePackAdvBus(aid, "gtlinepack.advbus_t" + tier, advNames[tier - 1], tier);
                     GTLinePack.LOG.info("GTLinePack adv bus T" + tier + " id " + aid);
@@ -125,7 +111,11 @@ public class CommonProxy {
     public void init(FMLInitializationEvent event) {}
 
     private int findFreeMetaTileId() {
-        int start = com.gtlinepack.Config.idRangeStart;
+        return findFreeMetaTileId(-1);
+    }
+
+    private int findFreeMetaTileId(int minStart) {
+        int start = Math.max(com.gtlinepack.Config.idRangeStart, minStart);
         int end = Math.min(start + 140, gregtech.api.GregTechAPI.METATILEENTITIES.length - 2);
         for (int candidate = start; candidate <= end; candidate++) {
             if (gregtech.api.GregTechAPI.METATILEENTITIES[candidate] == null) {

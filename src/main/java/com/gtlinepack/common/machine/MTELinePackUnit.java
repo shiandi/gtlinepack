@@ -19,7 +19,6 @@ import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.FluidTankInfo;
 
 import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
-import com.gtlinepack.common.machine.hatches.MTEHatchLinePackCache;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
 import com.gtnewhorizon.structurelib.structure.IStructureElement;
@@ -80,9 +79,6 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     /** 模块仓：存放机器模块（M3c）。 */
     public final java.util.ArrayList<MTEHatchLinePackBus> mModuleBuses = new java.util.ArrayList<>();
-    /** 缓存仓（8-03）：流体/物品分列，只出不进。 */
-    public final java.util.ArrayList<MTEHatchLinePackCache> mFluidCaches = new java.util.ArrayList<>();
-    public final java.util.ArrayList<MTEHatchLinePackCache> mItemCaches = new java.util.ArrayList<>();
 
     private static final Random mRandom = new Random();
 
@@ -182,8 +178,6 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                 if (mte instanceof com.gtlinepack.common.machine.hatches.MTEHatchLinePackAdvBus a)
                     return a.busTier <= 1;
                 if (mte instanceof com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus b) return b.busTier <= 1;
-                if (mte instanceof com.gtlinepack.common.machine.hatches.MTEHatchLinePackCache cc)
-                    return cc.cacheTier <= 1;
                 return true;
             }
         };
@@ -210,9 +204,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                             LinePackHatchElement.InputHatch,
                             LinePackHatchElement.OutputHatch,
                             LinePackHatchElement.DualInput,
-                            LinePackHatchElement.ExoticEnergy,
-                            LinePackHatchElement.FluidCache,
-                            LinePackHatchElement.ItemCache)
+                            LinePackHatchElement.ExoticEnergy)
                         .casingIndex(GTUtility.getCasingTextureIndex(casing, meta))
                         .hint(HINT_CASING)
                         .buildAndChain(casingCounted(casing, meta))))
@@ -392,21 +384,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             bus.clientHosted = 0;
         }
         mModuleBuses.clear();
-        mFluidCaches.clear();
-        mItemCaches.clear();
         mCasingCount = 0;
-    }
-
-    /** 缓存仓登记（fluid=按罐/按物品分流 + 每结构数量上限）。 */
-    public boolean addCacheToMachineList(IGregTechTileEntity aTileEntity, int aBaseCasingIndex, boolean fluid) {
-        if (aTileEntity == null) return false;
-        IMetaTileEntity aMetaTileEntity = aTileEntity.getMetaTileEntity();
-        if (!(aMetaTileEntity instanceof MTEHatchLinePackCache cache) || cache.isFluid != fluid) return false;
-        java.util.ArrayList<MTEHatchLinePackCache> list = fluid ? mFluidCaches : mItemCaches;
-        int cap = com.gtlinepack.Config.cacheMaxPerStructure;
-        if (cap > 0 && list.size() >= cap) return false;
-        cache.updateTexture(aBaseCasingIndex);
-        return list.add(cache);
     }
 
     public boolean addModuleBusToMachineList(IGregTechTileEntity aTileEntity, int aBaseCasingIndex) {
@@ -890,32 +868,6 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                     + ")"
                     + " 模块="
                     + mModules.size()));
-        StringBuilder csb = new StringBuilder("§d缓存内容:");
-        int cn = 0;
-        for (MTEHatchLinePackCache c : mFluidCaches) {
-            for (FluidStack cf : c.fluidContents()) {
-                csb.append(" §f")
-                    .append(cf.getLocalizedName())
-                    .append('=')
-                    .append(cf.amount);
-                if (++cn >= 6) break;
-            }
-            if (cn >= 6) break;
-        }
-        if (cn == 0) csb.append(" §8液空");
-        cn = 0;
-        for (MTEHatchLinePackCache c : mItemCaches) {
-            for (ItemStack ci : c.itemContents()) {
-                csb.append(" §f")
-                    .append(ci.stackSize)
-                    .append('x')
-                    .append(ci.getDisplayName());
-                if (++cn >= 5) break;
-            }
-            if (cn >= 5) break;
-        }
-        if (cn == 0) csb.append(" §8物空");
-        player.addChatMessage(new net.minecraft.util.ChatComponentText(csb.toString()));
         try {
             java.util.ArrayList<net.minecraftforge.fluids.FluidStack> fluids = getStoredFluids();
             StringBuilder sb = new StringBuilder("§7仓内流体:");
@@ -996,19 +948,13 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                         .append(in.amount)
                         .append(ok ? "§a✓" : "§c✗");
                     if (!ok) {
-                        int ca = 0;
-                        for (MTEHatchLinePackCache c2 : mFluidCaches) {
-                            ca += c2.countFluid(in.getFluid());
-                        }
                         int ga = 0;
                         try {
                             for (FluidStack st2 : getStoredFluids()) {
                                 if (sameFluid(st2, in.getFluid())) ga += st2.amount;
                             }
                         } catch (Throwable ignored) {}
-                        st.append("§8(缓存")
-                            .append(ca)
-                            .append("/输入")
+                        st.append("§8(输入")
                             .append(ga)
                             .append(')');
                     }
@@ -1075,13 +1021,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     /** 物品消耗：GT 常规路径（输入总线/输入仓）→ 双输入仓（可编程大仓）兜底。 */
     private boolean consumeInputItem(ItemStack need, boolean simulate) {
         if (need == null || need.stackSize <= 0) return true;
-        // 缓存仓最先（GT 不认识自定义缓存）
         ItemStack rem = need.copy();
-        for (MTEHatchLinePackCache cache : mItemCaches) {
-            if (rem.stackSize <= 0) break;
-            rem.stackSize -= cache.extractItem(rem, simulate);
-        }
-        if (rem.stackSize <= 0) return true;
         // GT 原生 depleteInput：普通总线/ME存储总线(extracted)/流体单元，与原版控制器同路径
         if (depleteInput(rem, simulate)) return true;
         // 双输入仓兜底
@@ -1116,11 +1056,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     private boolean consumeInputFluid(FluidStack need, boolean simulate) {
         if (need == null || need.amount <= 0) return true;
-        // ── 可用量合计：流体缓存仓 + GT 输入（getStoredFluids 含 ME 输入仓）+ 双输入仓 ──
-        int cacheAvail = 0;
-        for (MTEHatchLinePackCache cache : mFluidCaches) {
-            cacheAvail += cache.countFluid(need.getFluid());
-        }
+        // ── 可用量合计：GT 输入（getStoredFluids 含 ME 输入仓）+ 双输入仓 ──
         int gtAvail = 0;
         try {
             gtAvail = depleteInputQuantity(new FluidStack(need.getFluid(), Integer.MAX_VALUE), true);
@@ -1138,15 +1074,11 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                 }
             }
         }
-        int available = cacheAvail + gtAvail + dualAvail;
+        int available = gtAvail + dualAvail;
         if (available < need.amount) return false;
         if (simulate) return true;
-        // ── 执行：缓存最先 → GT 输入（depleteInput 原生支持 ME/普通罐跨罐）→ 双输入仓 ──
+        // ── 执行：GT 输入（depleteInput 原生支持 ME/普通罐跨罐）→ 双输入仓 ──
         int remaining = need.amount;
-        for (MTEHatchLinePackCache cache : mFluidCaches) {
-            if (remaining <= 0) break;
-            remaining -= cache.drainFluid(need.getFluid(), remaining, true);
-        }
         if (remaining > 0) {
             // GT 原生 depleteInputQuantity：ME 输入仓/普通罐跨罐累计（getTankInfo 对 ME 只返回1mB占位）
             try {
@@ -1460,14 +1392,13 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         if (r.mFluidOutputs != null) {
             for (FluidStack o : r.mFluidOutputs) if (o != null && o.amount > 0) fluidOut = true;
         }
-        if (itemOut && mOutputBusses.isEmpty() && mItemCaches.isEmpty()) return "缺输出: 无物品输出总线/缓存仓";
-        if (fluidOut && mOutputHatches.isEmpty() && mFluidCaches.isEmpty()) return "缺输出: 无流体输出仓/缓存仓";
+        if (itemOut && mOutputBusses.isEmpty()) return "缺输出: 无物品输出总线";
+        if (fluidOut && mOutputHatches.isEmpty()) return "缺输出: 无流体输出仓";
         return null;
     }
 
     private long countAvailableItem(ItemStack per) {
         long t = 0;
-        for (MTEHatchLinePackCache cache : mItemCaches) t += cache.countItem(per);
         for (ItemStack slot : getStoredInputs()) {
             if (slot != null && GTUtility.areStacksEqual(per, slot)) t += slot.stackSize;
         }
@@ -1488,7 +1419,6 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     private long countAvailableFluid(net.minecraftforge.fluids.Fluid f) {
         long t = 0;
-        for (MTEHatchLinePackCache cache : mFluidCaches) t += cache.countFluid(f);
         try {
             t += depleteInputQuantity(new net.minecraftforge.fluids.FluidStack(f, Integer.MAX_VALUE), true);
         } catch (Throwable ignored) {}
@@ -1638,14 +1568,14 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         }
         // 产物去处：只校验本批最终净产物（链内已被下游吃掉的不需要出口）
         for (BatchSlot s : plan) {
-            if (!s.netItems.isEmpty() && mOutputBusses.isEmpty() && mItemCaches.isEmpty()) {
+            if (!s.netItems.isEmpty() && mOutputBusses.isEmpty()) {
                 s.mod.state = LineModule.State.NO_OUTPUT;
-                s.mod.blockReason = "缺输出: 无物品输出总线/缓存仓";
+                s.mod.blockReason = "缺输出: 无物品输出总线";
                 return false;
             }
-            if (!s.netFluids.isEmpty() && mOutputHatches.isEmpty() && mFluidCaches.isEmpty()) {
+            if (!s.netFluids.isEmpty() && mOutputHatches.isEmpty()) {
                 s.mod.state = LineModule.State.NO_OUTPUT;
-                s.mod.blockReason = "缺输出: 无流体输出仓/缓存仓";
+                s.mod.blockReason = "缺输出: 无流体输出仓";
                 return false;
             }
         }
@@ -1715,10 +1645,6 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                 mod.holdItems.remove(i);
                 continue;
             }
-            for (MTEHatchLinePackCache cache : mItemCaches) {
-                if (stack.stackSize <= 0) break;
-                cache.insertItem(stack, false);
-            }
             if (stack.stackSize > 0) insertIntoBusPools(mInputBusses, stack, false);
             if (stack.stackSize > 0) insertIntoBusPools(mOutputBusses, stack, false);
             mod.holdItems.remove(i); // 余量丢弃（配方已不存在，暂存无归属）
@@ -1728,10 +1654,6 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             if (fluid == null || fluid.amount <= 0) {
                 mod.holdFluids.remove(i);
                 continue;
-            }
-            for (MTEHatchLinePackCache cache : mFluidCaches) {
-                if (fluid.amount <= 0) break;
-                cache.insertFluid(fluid, false);
             }
             if (fluid.amount > 0) fillFluidInto(mInputHatches, fluid);
             if (fluid.amount > 0) fillFluidInto(mOutputHatches, fluid);
@@ -1758,10 +1680,10 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     private String holdBlockReason(LineModule mod) {
         boolean itemStuck = !mod.holdItems.isEmpty();
         boolean fluidStuck = !mod.holdFluids.isEmpty();
-        boolean noItemDest = mOutputBusses.isEmpty() && mItemCaches.isEmpty() && mInputBusses.isEmpty();
-        boolean noFluidDest = mOutputHatches.isEmpty() && mFluidCaches.isEmpty();
-        if (itemStuck && noItemDest) return "缺输出: 产物滞留，无物品输出总线/缓存";
-        if (fluidStuck && noFluidDest) return "缺输出: 产物滞留，无流体输出仓/缓存";
+        boolean noItemDest = mOutputBusses.isEmpty() && mInputBusses.isEmpty();
+        boolean noFluidDest = mOutputHatches.isEmpty();
+        if (itemStuck && noItemDest) return "缺输出: 产物滞留，无物品输出总线";
+        if (fluidStuck && noFluidDest) return "缺输出: 产物滞留，无流体输出仓";
         if (itemStuck) return "产物滞留: 输出口已满，等待下游取走";
         if (fluidStuck) return "流体滞留: 输出罐已满，等待下游取走";
         return null;
@@ -1771,16 +1693,6 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         for (int i = mod.holdItems.size() - 1; i >= 0; i--) {
             ItemStack stack = mod.holdItems.get(i);
             boolean wanted = hasDownstreamNeed(stack);
-            if (wanted && !mItemCaches.isEmpty()) {
-                for (MTEHatchLinePackCache cache : mItemCaches) {
-                    if (stack.stackSize <= 0) break;
-                    cache.insertItem(stack, false);
-                }
-                if (stack.stackSize <= 0) {
-                    mod.holdItems.remove(i);
-                    continue;
-                }
-            }
             if (wanted && insertIntoBusPools(mInputBusses, stack, false)) {
                 mod.holdItems.remove(i);
                 continue;
@@ -1799,16 +1711,6 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         for (int i = mod.holdFluids.size() - 1; i >= 0; i--) {
             FluidStack fluid = mod.holdFluids.get(i);
             boolean wanted = hasDownstreamFluidNeed(fluid);
-            if (wanted && !mFluidCaches.isEmpty()) {
-                for (MTEHatchLinePackCache cache : mFluidCaches) {
-                    if (fluid.amount <= 0) break;
-                    cache.insertFluid(fluid, false);
-                }
-                if (fluid.amount <= 0) {
-                    mod.holdFluids.remove(i);
-                    continue;
-                }
-            }
             if (wanted && fillFluidInto(mInputHatches, fluid)) {
                 mod.holdFluids.remove(i);
                 continue;
@@ -1957,7 +1859,6 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         tt.addMachineType("Line Packager, GTLinePack")
             .addInfo("把整条产线打包进一个多方块结构。")
             .addInfo("§b竖直塔式：3×3 底+中空层+实心顶，高度3–12（越高可放仓室越多）。")
-            .addInfo("§b可放置物品/流体缓存仓存放中间产物（只出不进）。")
             .addInfo("§b支持时间瓶/无用之杖加速（只加速进度，不增加耗电）。")
             .beginStructureBlock(5, 5, 5, false)
             .addController("Front center")
@@ -2039,11 +1940,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         Maintenance(MTEHatchMaintenance.class, (m, te, casing) -> m.addMaintenanceToMachineList(te, casing),
             m -> m.mMaintenanceHatches.size()),
         ModuleBus(MTEHatchLinePackBus.class, (m, te, casing) -> m.addModuleBusToMachineList(te, casing),
-            m -> m.mModuleBuses.size()),
-        FluidCache(MTEHatchLinePackCache.class, (m, te, casing) -> m.addCacheToMachineList(te, casing, true),
-            m -> m.mFluidCaches.size()),
-        ItemCache(MTEHatchLinePackCache.class, (m, te, casing) -> m.addCacheToMachineList(te, casing, false),
-            m -> m.mItemCaches.size());
+            m -> m.mModuleBuses.size());
 
         private final List<? extends Class<? extends IMetaTileEntity>> mteClasses;
         private final IGTHatchAdder<MTELinePackUnit> adder;
