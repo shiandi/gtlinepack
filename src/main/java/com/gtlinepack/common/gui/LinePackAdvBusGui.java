@@ -5,6 +5,7 @@ import java.util.List;
 import net.minecraft.item.ItemStack;
 
 import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.api.widget.Interactable;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.RichTooltip;
 import com.cleanroommc.modularui.utils.Alignment;
@@ -440,6 +441,7 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
                     adjustP(firstLine, 1);
                     return true;
                 })
+                .tooltipDynamic(t -> t.addLine("§f并行：点=±1，Shift=±10，Ctrl=±100（1-" + machine.clientParallelCap + "）"))
                 .overlay(IKey.str("+")));
         page.child(
             new ButtonWidget<>().size(10, 10)
@@ -449,6 +451,7 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
                     adjustP(firstLine, -1);
                     return true;
                 })
+                .tooltipDynamic(t -> t.addLine("§f并行：点=±1，Shift=±10，Ctrl=±100（1-" + machine.clientParallelCap + "）"))
                 .overlay(IKey.str("-")));
         page.child(
             new TextWidget<>(IKey.dynamic(() -> pushedPower[firstLine] == null ? "" : "§b" + pushedPower[firstLine]))
@@ -466,7 +469,8 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
 
     private void adjustP(int firstLine, int d) {
         int mcap = Math.max(1, machine.clientParallelCap);
-        int v = Math.max(1, Math.min(mcap, machine.moduleParallel[firstLine] + d));
+        int step = Interactable.hasControlDown() ? 100 : (Interactable.hasShiftDown() ? 10 : 1);
+        int v = Math.max(1, Math.min(mcap, machine.moduleParallel[firstLine] + d * step));
         for (int k = 0; k < ROWS && firstLine + k < machine.moduleCount; k++) machine.moduleParallel[firstLine + k] = v;
         paraSync[firstLine].setValue(v); // C2S：服务端写入整机并行
         markDirty();

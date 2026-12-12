@@ -513,7 +513,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         if (maxEU <= 0 && maxVoltage > 0) maxEU = maxVoltage * Math.max(1, maxAmps);
         int energyTier = GTUtility.getTier(maxVoltage);
         voltageCapTier = Math.min(energyTier + 1, GTValues.VN.length - 1);
-        int parCap = hostTier <= 1 ? 32 : hostTier == 2 ? 128 : 256;
+        int parCap = 1024;
         for (MTEHatchLinePackBus bus : mModuleBuses) {
             bus.busPowerMax = 0;
             bus.busPowerCurrent = 0;

@@ -84,7 +84,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     /** 主机推送：电压档设置上限（能源仓等级+1）。 */
     private int clientVoltCap = 14;
     private int clientHostedLocal;
-    private int clientParallelCap = 256;
+    private int clientParallelCap = 1024;
     private final String[] pushedSummary = new String[1];
 
     /** 服务端推送的槽位内容（客户端用）：机器 / 样板 / 辅助。 */
