@@ -89,6 +89,39 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     /** 调度器运行模块（M3d）。 */
     private final ArrayList<LineModule> mModules = new ArrayList<>();
     private boolean mLevelsDirty = true;
+
+    // ── 整批调度（一次性算完整条链，全部输入满足才启动，同批同时跑，时长取最长） ──
+    /** 一批里的每个模块（并行/耗电/本批净产物已确定）。 */
+    private static final class BatchSlot {
+
+        final LineModule mod;
+        final int n;
+        final long euPerTick;
+        final int duration;
+        /** 本批要路由的确定性产物（已被下游同批虚拟消费的部分已扣除）。 */
+        final java.util.List<ItemStack> netItems = new java.util.ArrayList<>();
+        final java.util.List<FluidStack> netFluids = new java.util.ArrayList<>();
+        /** 本批启动前必须真实扣除的外部输入（已在规划期扣除同批上游产物）。 */
+        final java.util.List<ItemStack> realItems = new java.util.ArrayList<>();
+        final java.util.List<FluidStack> realFluids = new java.util.ArrayList<>();
+        boolean done;
+
+        BatchSlot(LineModule mod, int n, long euPerTick, int duration) {
+            this.mod = mod;
+            this.n = n;
+            this.euPerTick = euPerTick;
+            this.duration = duration;
+        }
+    }
+
+    private boolean batchActive;
+    private int batchProgress;
+    private int batchDuration;
+    private final java.util.List<BatchSlot> batchSlots = new java.util.ArrayList<>();
+    /** 规划期：已预约的外部扣料（避免同批多模块重复占用同一份库存）。 */
+    private final java.util.List<ItemStack> planRealItems = new java.util.ArrayList<>();
+    private final java.util.List<FluidStack> planRealFluids = new java.util.ArrayList<>();
+
     /** 主机供电信息（每 tick 更新，供 GUI 与防跳电）。 */
     public long maxVoltage, maxAmps, maxEU, currentDraw, currentAmps;
     /** 主机 GUI 电力汇总文本（服务端推送）。 */
@@ -444,27 +477,28 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         }
 
         boolean anyRunning = false;
-        for (LineModule mod : mModules) {
-            if (mod.running && tickRunning(mod, rate)) anyRunning = true;
-        }
-        // 开销优化：仅当存在可启动的空闲/缺料模块时才走 ME 刷新→启动→抽差额；
-        // 全部运行中时跳过（运行模块不读ME），与原版"空闲才checkRecipe"一致且保持≤1tick反应
-        boolean anyStartable = false;
-        for (LineModule mod : mModules) {
-            if (!mod.running && mod.state != LineModule.State.DISABLED && mod.matchOk()) {
-                anyStartable = true;
-                break;
+        if (batchActive) {
+            anyRunning = tickBatch(rate);
+        } else {
+            // 空闲时才规划下一批：先刷新 ME extracted，再一次性算整条链
+            boolean anyStartable = false;
+            for (LineModule mod : mModules) {
+                if (!mod.running && mod.state != LineModule.State.DISABLED && mod.matchOk()) {
+                    anyStartable = true;
+                    break;
+                }
             }
-        }
-        if (anyStartable) {
-            try {
-                startRecipeProcessing();
-            } catch (Throwable ignored) {}
-            boolean started = startModules();
-            if (started) {
+            if (anyStartable) {
                 try {
-                    endRecipeProcessing();
+                    startRecipeProcessing();
                 } catch (Throwable ignored) {}
+                boolean started = planAndStartBatch();
+                if (started) {
+                    try {
+                        endRecipeProcessing();
+                    } catch (Throwable ignored) {}
+                }
+                anyRunning = batchActive;
             }
         }
         for (LineModule mod : mModules) {
@@ -586,6 +620,16 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             .append(currentDraw)
             .append(" EU/t")
             .append("\n§e── 各模块仓 ──");
+        // 批次状态：同批同时跑，时长取最长
+        if (batchActive) {
+            full.append("\n§b批次 ")
+                .append(batchProgress)
+                .append("/")
+                .append(batchDuration)
+                .append("t §f(")
+                .append(batchSlots.size())
+                .append(" 个配方同批运行，耗时取最长)");
+        }
         int bi = 0;
         for (MTEHatchLinePackBus bus : mModuleBuses) {
             bi++;
@@ -794,7 +838,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         return isCircuit ? "自动兜底" : "缺!";
     }
 
-    /** 重放 tryStart 的输入检查，返回第一个失败项（诊断用）。 */
+    /** 诊断：返回该模块无法启动的第一个原因（输入/不消耗/流体/产物去处等）。 */
     private String starveReason(LineModule mod) {
         if (mod.blockReason != null && !mod.blockReason.isEmpty()) return mod.blockReason;
         if (!mod.matchOk()) return "无匹配配方";
@@ -1203,73 +1247,212 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     }
 
     /** 推进运行中的模块；完成时产物入 hold。返回是否仍运行。 */
-    private boolean tickRunning(LineModule mod, int rate) {
-        long eu = mod.euPerTick;
-        if (eu > 0 && !drainLinePower(eu)) {
-            mod.state = LineModule.State.NO_POWER;
-            return true; // 保持运行标志，等电
+    // ════════════════ 整批调度（一次性算完整条链） ════════════════
+
+    /** 推进当前批次；返回是否仍在批次中。批次原子性：要么整批跑完，要么整批停。 */
+    private boolean tickBatch(int rate) {
+        boolean broken = false;
+        for (BatchSlot s : batchSlots) {
+            if (!s.done && !s.mod.running) broken = true;
         }
-        mod.state = LineModule.State.RUNNING;
-        mod.progress += rate; // 加速只推进度，能量每 tick 只扣一次
-        if (mod.progress < mod.duration) return true;
-        // 暂存满 → 推迟完成（不丢弃产物），等 flush 腾出空间
-        if (mod.holdItems.size() >= 128 || mod.holdFluids.size() >= 32) {
-            mod.state = LineModule.State.WAITING;
+        if (broken) { // 中途配置变化 / 失型 → 整批取消，下 tick 重新规划
+            cancelBatch();
+            return false;
+        }
+        java.util.List<BatchSlot> active = new java.util.ArrayList<>();
+        for (BatchSlot s : batchSlots) if (!s.done && s.mod.running) active.add(s);
+        if (active.isEmpty()) {
+            finishBatch();
+            return false;
+        }
+        long need = 0;
+        for (BatchSlot s : active) need += s.euPerTick;
+        if (need > 0 && availablePower() < need) { // 电力不足：整批一起暂停
+            for (BatchSlot s : active) s.mod.state = LineModule.State.NO_POWER;
             return true;
         }
-        // 完成：产物入 hold（下一 tick 路由）
-        gregtech.api.util.GTRecipe r = mod.match.recipe;
-        int n = Math.max(1, mod.activeParallel);
-        if (r.mOutputs != null) {
+        for (BatchSlot s : active) {
+            if (s.euPerTick > 0) drainLinePower(s.euPerTick);
+            s.mod.state = LineModule.State.RUNNING;
+            s.mod.progress += rate;
+        }
+        batchProgress += rate;
+        for (BatchSlot s : active) if (s.mod.progress >= s.mod.duration) completeSlot(s);
+        if (batchProgress >= batchDuration) {
+            finishBatch();
+            return false;
+        }
+        return true;
+    }
+
+    /** 本批某模块跑完：只路由「未被下游同批虚拟消费」的产物。 */
+    private void completeSlot(BatchSlot s) {
+        gregtech.api.util.GTRecipe r = s.mod.match.recipe;
+        for (ItemStack it : s.netItems) addHoldItem(s.mod, it, it.stackSize);
+        for (FluidStack f : s.netFluids) addHoldFluid(s.mod, f, f.amount);
+        // 概率产物：本批按「每批 roll 一次 × 并行」结算（不进同批直供池）
+        if (r != null && r.mOutputs != null) {
             for (int oi = 0; oi < r.mOutputs.length; oi++) {
                 ItemStack out = r.mOutputs[oi];
                 if (out == null || out.stackSize <= 0) continue;
                 int chance = chanceAt(r, oi);
-                if (chance < 10000 && mRandom.nextInt(10000) >= chance) continue;
-                for (int k = 0; k < n; k++) mod.holdItems.add(out.copy());
+                if (chance >= 10000) continue; // 确定性产物已在 netItems
+                if (chance > 0 && mRandom.nextInt(10000) >= chance) continue;
+                addHoldItem(s.mod, out, (long) out.stackSize * s.n);
             }
         }
-        if (r.mFluidOutputs != null) {
-            for (FluidStack out : r.mFluidOutputs) {
-                if (out != null && out.amount > 0) {
-                    FluidStack fo = out.copy();
-                    fo.amount = out.amount * n;
-                    mod.holdFluids.add(fo);
+        s.mod.stop();
+        s.mod.state = LineModule.State.IDLE;
+        s.done = true;
+    }
+
+    private void finishBatch() {
+        batchActive = false;
+        batchProgress = 0;
+        batchDuration = 0;
+        batchSlots.clear();
+        planRealItems.clear();
+        planRealFluids.clear();
+    }
+
+    private void cancelBatch() {
+        for (BatchSlot s : batchSlots) {
+            s.mod.stop();
+            s.mod.state = LineModule.State.IDLE;
+            s.done = true;
+        }
+        finishBatch();
+    }
+
+    /** 实际可扣的总电量（普通仓存量 + 稀有仓存量）。 */
+    private long availablePower() {
+        long sum = 0;
+        for (MTEHatchEnergy h : mEnergyHatches) {
+            if (h == null || !h.isValid() || h.getBaseMetaTileEntity() == null) continue;
+            sum += h.getBaseMetaTileEntity()
+                .getStoredEU();
+        }
+        for (gregtech.api.metatileentity.implementations.MTEHatch h : mExoticEnergyHatches) {
+            if (h == null || !h.isValid() || h.getBaseMetaTileEntity() == null) continue;
+            sum += h.getBaseMetaTileEntity()
+                .getStoredEU();
+        }
+        return sum;
+    }
+
+    private static void addHoldItem(LineModule mod, ItemStack proto, long amount) {
+        if (proto == null || amount <= 0) return;
+        int max = Math.max(1, proto.getMaxStackSize());
+        long left = amount;
+        while (left > 0) {
+            ItemStack c = proto.copy();
+            c.stackSize = (int) Math.min(max, left);
+            mod.holdItems.add(c);
+            left -= c.stackSize;
+        }
+    }
+
+    private static void addHoldFluid(LineModule mod, FluidStack proto, long amount) {
+        if (proto == null || amount <= 0) return;
+        FluidStack c = proto.copy();
+        c.amount = (int) Math.min(Integer.MAX_VALUE, amount);
+        mod.holdFluids.add(c);
+    }
+
+    // ── 同批虚拟供给池（上游产物，供下游同批直接吃） ──
+
+    private static long virtAmount(java.util.List<BatchSlot> plan, ItemStack want) {
+        long t = 0;
+        for (BatchSlot s : plan)
+            for (ItemStack e : s.netItems) if (e != null && LineModule.itemMatches(e, want)) t += e.stackSize;
+        return t;
+    }
+
+    private static long virtAmountFluid(java.util.List<BatchSlot> plan, FluidStack want) {
+        long t = 0;
+        for (BatchSlot s : plan) {
+            for (FluidStack e : s.netFluids) if (e != null && want.getFluid() == e.getFluid()) t += e.amount;
+        }
+        return t;
+    }
+
+    private static long takeVirt(java.util.List<BatchSlot> plan, ItemStack want, long amount) {
+        long got = 0;
+        for (BatchSlot s : plan) {
+            for (int i = 0; i < s.netItems.size() && got < amount; i++) {
+                ItemStack e = s.netItems.get(i);
+                if (e == null || !LineModule.itemMatches(e, want)) continue;
+                long take = Math.min(amount - got, e.stackSize);
+                e.stackSize -= (int) take;
+                got += take;
+                if (e.stackSize <= 0) {
+                    s.netItems.remove(i);
+                    i--;
                 }
             }
+            if (got >= amount) break;
         }
-        mod.stop();
-        mod.state = LineModule.State.IDLE;
-        return false;
+        return got;
     }
 
-    /** 按拓扑层级从前到后尝试启动（前线配方优先拿料）。 */
-    private boolean startModules() {
-        boolean started = false;
-        // 高级仓：一台机器同一时刻只跑一条配方（自上而下，无料的跳过给下一条机会）
-        java.util.HashSet<String> advBusy = new java.util.HashSet<>();
-        for (LineModule mod : mModules) {
-            if (mod.running && mod.bus instanceof com.gtlinepack.common.machine.hatches.MTEHatchLinePackAdvBus adv) {
-                advBusy.add(adv.groupKey(mod.row));
+    private static long takeVirtFluid(java.util.List<BatchSlot> plan, FluidStack want, long amount) {
+        long got = 0;
+        for (BatchSlot s : plan) {
+            for (int i = 0; i < s.netFluids.size() && got < amount; i++) {
+                FluidStack e = s.netFluids.get(i);
+                if (e == null || want.getFluid() != e.getFluid()) continue;
+                long take = Math.min(amount - got, e.amount);
+                e.amount -= (int) take;
+                got += take;
+                if (e.amount <= 0) {
+                    s.netFluids.remove(i);
+                    i--;
+                }
             }
+            if (got >= amount) break;
         }
-        for (LineModule mod : mModules) {
-            if (mod.state == LineModule.State.DISABLED) continue;
-            if (mod.running || !mod.matchOk() || !mod.holdEmpty()) continue;
-            String gk = null;
-            if (mod.bus instanceof com.gtlinepack.common.machine.hatches.MTEHatchLinePackAdvBus adv) {
-                gk = adv.groupKey(mod.row);
-                if (advBusy.contains(gk)) continue;
-            }
-            if (tryStart(mod)) {
-                started = true;
-                if (gk != null) advBusy.add(gk);
-            }
-        }
-        return started;
+        return got;
     }
 
-    /** 产物去处检查：有产物但既无输出口也无缓存仓 -> 返回原因，否则 null。 */
+    private long plannedRealItem(ItemStack s) {
+        long t = 0;
+        for (ItemStack p : planRealItems) if (p != null && LineModule.itemMatches(p, s)) t += p.stackSize;
+        return t;
+    }
+
+    private long plannedRealFluid(FluidStack s) {
+        long t = 0;
+        for (FluidStack p : planRealFluids) if (p != null && s.getFluid() == p.getFluid()) t += p.amount;
+        return t;
+    }
+
+    private void addPlannedRealItem(ItemStack s, long amt) {
+        ItemStack c = s.copy();
+        c.stackSize = (int) Math.min(Integer.MAX_VALUE, amt);
+        planRealItems.add(c);
+    }
+
+    private void addPlannedRealFluid(FluidStack s, long amt) {
+        FluidStack c = s.copy();
+        c.amount = (int) Math.min(Integer.MAX_VALUE, amt);
+        planRealFluids.add(c);
+    }
+
+    /** 配方第 idx 个输出的概率（10000 = 100%）。 */
+    private static int chanceAt(gregtech.api.util.GTRecipe r, int idx) {
+        try {
+            if (r.mOutputChances != null && idx >= 0 && idx < r.mOutputChances.length) {
+                return r.mOutputChances[idx];
+            }
+        } catch (Throwable ignored) {}
+        return 10000;
+    }
+
+    private void markBatchStarved(LineModule mod, String reason) {
+        mod.state = LineModule.State.STARVED;
+        mod.blockReason = reason;
+    }
+
     private String missingOutputDest(gregtech.api.util.GTRecipe r) {
         boolean itemOut = false;
         if (r.mOutputs != null) for (ItemStack o : r.mOutputs) if (o != null) itemOut = true;
@@ -1280,41 +1463,6 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         if (itemOut && mOutputBusses.isEmpty() && mItemCaches.isEmpty()) return "缺输出: 无物品输出总线/缓存仓";
         if (fluidOut && mOutputHatches.isEmpty() && mFluidCaches.isEmpty()) return "缺输出: 无流体输出仓/缓存仓";
         return null;
-    }
-
-    /** 并行上限降档：按各输入可支持的份数取最小。 */
-    private int achievableParallel(LineModule mod, gregtech.api.util.GTRecipe r, int cap) {
-        int p = cap;
-        if (r.mInputs != null) {
-            for (ItemStack in : r.mInputs) {
-                if (in == null || in.stackSize <= 0) continue;
-                long avail = countAvailableItem(in);
-                int byStock = (int) Math.min((long) cap, avail / in.stackSize);
-                if (byStock < p) {
-                    // 库存计数不足时全量模拟兜底（ME 总线等一次性来源）
-                    ItemStack full = in.copy();
-                    full.stackSize = in.stackSize * p;
-                    if (consumeInputItem(full, true)) byStock = p;
-                    p = Math.min(p, byStock);
-                }
-                if (p < 1) return 0;
-            }
-        }
-        if (r.mFluidInputs != null) {
-            for (FluidStack in : r.mFluidInputs) {
-                if (in == null || in.amount <= 0) continue;
-                long avail = countAvailableFluid(in.getFluid());
-                int byStock = (int) Math.min((long) cap, avail / in.amount);
-                if (byStock < p) {
-                    FluidStack full = in.copy();
-                    full.amount = (int) Math.min(Integer.MAX_VALUE, (long) in.amount * p);
-                    if (consumeInputFluid(full, true)) byStock = p;
-                    p = Math.min(p, byStock);
-                }
-                if (p < 1) return 0;
-            }
-        }
-        return p;
     }
 
     private long countAvailableItem(ItemStack per) {
@@ -1359,98 +1507,171 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         return t;
     }
 
-    private boolean tryStart(LineModule mod) {
-        mod.blockReason = null;
-        gregtech.api.util.GTRecipe r = mod.match.recipe;
-        // 1) 不消耗输入（与并行无关）
-        if (r.mInputs != null) {
-            for (ItemStack in : r.mInputs) {
-                if (in == null || in.stackSize > 0) continue;
-                if (!hasNonConsumed(mod, in)) return markStarved(mod);
+    /** 一次性规划整批：按拓扑层级模拟，外部库存 + 同批上游产物全部满足才启动。 */
+    private boolean planAndStartBatch() {
+        java.util.List<BatchSlot> plan = new java.util.ArrayList<>();
+        planRealItems.clear();
+        planRealFluids.clear();
+        long totalEu = 0;
+        int maxDur = 0;
+
+        for (LineModule mod : mModules) {
+            if (mod.state == LineModule.State.DISABLED) continue;
+            if (!mod.matchOk() || !mod.holdEmpty()) continue;
+            gregtech.api.util.GTRecipe r = mod.match.recipe;
+            if (r == null) continue;
+            // 不消耗输入（模具 / 电路）：整批硬前提
+            if (r.mInputs != null) {
+                for (ItemStack in : r.mInputs) {
+                    if (in == null || in.stackSize > 0) continue;
+                    if (!hasNonConsumed(mod, in)) {
+                        markBatchStarved(mod, "缺不消耗输入: " + in.getDisplayName());
+                        return false;
+                    }
+                }
             }
-        }
-        // 2) 并行 = 上限：档位并行帽 + 按库存/电量自动降档（材料不足跑得起几份跑几份）
-        int capP = Math.min(Math.max(1, mod.parallel), mod.special.parallelCap(mod.tierValue));
-        int n = achievableParallel(mod, r, capP);
-        if (n < 1) return markStarved(mod);
-        // 2.5) 运行流体（炽焱/凛冰）：按本批时长一次性扣，缺则暂停
-        final int runAmt = mod.special.runFluidAmountFor(mod.duration);
-        if (runAmt > 0) {
-            FluidStack runNeed = new FluidStack(mod.special.runFluid, runAmt);
-            if (!consumeInputFluid(runNeed, true)) {
-                mod.state = LineModule.State.STARVED;
-                mod.blockReason = "缺运行液: " + mod.special.runFluidName() + "×" + runAmt + "mB";
+            int capN = Math.min(Math.max(1, mod.parallel), mod.special.parallelCap(mod.tierValue));
+            int n = capN;
+            if (r.mInputs != null) {
+                for (ItemStack in : r.mInputs) {
+                    if (in == null || in.stackSize <= 0) continue;
+                    long avail = virtAmount(plan, in) + Math.max(0, countAvailableItem(in) - plannedRealItem(in));
+                    n = (int) Math.min((long) n, avail / in.stackSize);
+                }
+            }
+            if (r.mFluidInputs != null) {
+                for (FluidStack in : r.mFluidInputs) {
+                    if (in == null || in.amount <= 0) continue;
+                    long avail = virtAmountFluid(plan, in)
+                        + Math.max(0, countAvailableFluid(in.getFluid()) - plannedRealFluid(in));
+                    n = (int) Math.min((long) n, avail / in.amount);
+                }
+            }
+            if (n < 1) {
+                markBatchStarved(mod, "缺料（整批需全部齐备）");
                 return false;
             }
-        }
-        if (mod.euPerTickBase > 0 && maxEU > 0) {
-            long budget = maxEU - currentDraw;
-            if (budget < mod.euPerTickBase) {
-                mod.state = LineModule.State.OVERLOAD;
-                return false;
+            int dur = mod.duration > 0 ? mod.duration : Math.max(1, r.mDuration);
+            int runAmt = mod.special.runFluidAmountFor(dur);
+            if (runAmt > 0) {
+                FluidStack runNeed = new FluidStack(mod.special.runFluid, runAmt);
+                long avail = virtAmountFluid(plan, runNeed)
+                    + Math.max(0, countAvailableFluid(runNeed.getFluid()) - plannedRealFluid(runNeed));
+                if (avail < runAmt) {
+                    markBatchStarved(mod, "缺运行液: " + mod.special.runFluidName() + "×" + runAmt + "mB");
+                    return false;
+                }
             }
-            long byPower = budget / mod.euPerTickBase;
-            if (byPower < n) n = (int) Math.min(n, Math.max(1, byPower));
+            BatchSlot slot = new BatchSlot(mod, n, mod.euPerTickBase * n, dur);
+            // 输入分配：先吃同批上游产物，再吃外部库存
+            if (r.mInputs != null) {
+                for (ItemStack in : r.mInputs) {
+                    if (in == null || in.stackSize <= 0) continue;
+                    long need = (long) in.stackSize * n;
+                    long virt = takeVirt(plan, in, need);
+                    long rem = need - virt;
+                    if (rem > 0) {
+                        ItemStack real = in.copy();
+                        real.stackSize = (int) Math.min(Integer.MAX_VALUE, rem);
+                        slot.realItems.add(real);
+                        addPlannedRealItem(in, rem);
+                    }
+                }
+            }
+            if (r.mFluidInputs != null) {
+                for (FluidStack in : r.mFluidInputs) {
+                    if (in == null || in.amount <= 0) continue;
+                    long need = (long) in.amount * n;
+                    long virt = takeVirtFluid(plan, in, need);
+                    long rem = need - virt;
+                    if (rem > 0) {
+                        FluidStack real = in.copy();
+                        real.amount = (int) Math.min(Integer.MAX_VALUE, rem);
+                        slot.realFluids.add(real);
+                        addPlannedRealFluid(in, rem);
+                    }
+                }
+            }
+            if (runAmt > 0) {
+                FluidStack runNeed = new FluidStack(mod.special.runFluid, runAmt);
+                long virt = takeVirtFluid(plan, runNeed, runAmt);
+                long rem = runAmt - virt;
+                if (rem > 0) {
+                    FluidStack real = runNeed.copy();
+                    real.amount = (int) rem;
+                    slot.realFluids.add(real);
+                    addPlannedRealFluid(runNeed, rem);
+                }
+            }
+            // 确定性产物 → 同批虚拟供给池；概率产物完成后单独 roll
+            if (r.mOutputs != null) {
+                for (int oi = 0; oi < r.mOutputs.length; oi++) {
+                    ItemStack out = r.mOutputs[oi];
+                    if (out == null || out.stackSize <= 0) continue;
+                    if (chanceAt(r, oi) < 10000) continue;
+                    ItemStack p = out.copy();
+                    p.stackSize = (int) Math.min(Integer.MAX_VALUE, (long) out.stackSize * n);
+                    slot.netItems.add(p);
+                }
+            }
+            if (r.mFluidOutputs != null) {
+                for (FluidStack out : r.mFluidOutputs) {
+                    if (out == null || out.amount <= 0) continue;
+                    FluidStack p = out.copy();
+                    p.amount = (int) Math.min(Integer.MAX_VALUE, (long) out.amount * n);
+                    slot.netFluids.add(p);
+                }
+            }
+            plan.add(slot);
+            totalEu += slot.euPerTick;
+            maxDur = Math.max(maxDur, dur);
         }
-        mod.activeParallel = n;
-        mod.euPerTick = mod.euPerTickBase * n;
-        // 1.5) 输出闸门：产物无处可去就不启动（防止静默丢弃）
-        String outBlock = missingOutputDest(r);
-        if (outBlock != null) {
-            mod.state = LineModule.State.NO_OUTPUT;
-            mod.blockReason = outBlock;
+
+        if (plan.isEmpty()) return false;
+        // 电力：整批总耗电必须一次满足
+        if (maxEU > 0 && totalEu > maxEU) {
+            for (BatchSlot s : plan) {
+                s.mod.state = LineModule.State.OVERLOAD;
+                s.mod.blockReason = "整批需 " + totalEu + " EU/t，供电上限 " + maxEU + " EU/t";
+            }
             return false;
         }
-        mod.blockReason = null;
-        // 2) 实际消耗
-        if (r.mInputs != null) {
-            for (ItemStack in : r.mInputs) {
-                if (in == null || in.stackSize <= 0) continue;
-                ItemStack need = in.copy();
-                need.stackSize = in.stackSize * n;
-                consumeInputItem(need, false);
+        // 产物去处：只校验本批最终净产物（链内已被下游吃掉的不需要出口）
+        for (BatchSlot s : plan) {
+            if (!s.netItems.isEmpty() && mOutputBusses.isEmpty() && mItemCaches.isEmpty()) {
+                s.mod.state = LineModule.State.NO_OUTPUT;
+                s.mod.blockReason = "缺输出: 无物品输出总线/缓存仓";
+                return false;
+            }
+            if (!s.netFluids.isEmpty() && mOutputHatches.isEmpty() && mFluidCaches.isEmpty()) {
+                s.mod.state = LineModule.State.NO_OUTPUT;
+                s.mod.blockReason = "缺输出: 无流体输出仓/缓存仓";
+                return false;
             }
         }
-        if (r.mFluidInputs != null) {
-            for (FluidStack in : r.mFluidInputs) {
-                if (in == null || in.amount <= 0) continue;
-                FluidStack need = in.copy();
-                need.amount = in.amount * n;
-                consumeInputFluid(need, false);
-            }
+        // 执行：只扣外部部分（同批上游产物不落仓、不重复扣）
+        boolean consumed = false;
+        for (BatchSlot s : plan) {
+            for (ItemStack it : s.realItems) if (consumeInputItem(it, false)) consumed = true;
+            for (FluidStack f : s.realFluids) if (consumeInputFluid(f, false)) consumed = true;
         }
-        if (runAmt > 0) consumeInputFluid(new FluidStack(mod.special.runFluid, runAmt), false);
-        mod.running = true;
-        mod.progress = 0;
-        if (mod.duration <= 0) mod.duration = Math.max(1, r.mDuration);
-        if (mod.euPerTick <= 0) mod.euPerTick = Math.max(0, r.mEUt) * n;
-        mod.state = LineModule.State.RUNNING;
-        currentDraw += mod.euPerTick;
-        return true;
-    }
-
-    private static int indexOf(ItemStack[] arr, ItemStack target) {
-        for (int i = 0; i < arr.length; i++) {
-            if (arr[i] == target) return i;
+        for (BatchSlot s : plan) {
+            s.mod.running = true;
+            s.mod.progress = 0;
+            s.mod.duration = s.duration;
+            s.mod.activeParallel = s.n;
+            s.mod.euPerTick = s.euPerTick;
+            s.mod.blockReason = null;
+            s.mod.state = LineModule.State.RUNNING;
         }
-        return 0;
+        batchSlots.clear();
+        batchSlots.addAll(plan);
+        batchActive = true;
+        batchProgress = 0;
+        batchDuration = Math.max(1, maxDur);
+        return consumed;
     }
 
-    private static int chanceAt(gregtech.api.util.GTRecipe r, int idx) {
-        try {
-            if (r.mOutputChances != null && idx >= 0 && idx < r.mOutputChances.length) {
-                return r.mOutputChances[idx];
-            }
-        } catch (Throwable ignored) {}
-        return 10000;
-    }
-
-    private boolean markStarved(LineModule mod) {
-        mod.state = LineModule.State.STARVED;
-        return false;
-    }
-
-    /** 不消耗输入：模块辅助槽 / 输入总线 / 双输入仓里存在同物品（都不扣）。 */
     private boolean hasNonConsumed(LineModule mod, ItemStack need) {
         boolean isCircuit = need.getItem() instanceof gregtech.common.items.ItemIntegratedCircuit;
         // 优先级 1：本模块「不消耗物品辅助槽」里的实体物品（该机器指定位置）
