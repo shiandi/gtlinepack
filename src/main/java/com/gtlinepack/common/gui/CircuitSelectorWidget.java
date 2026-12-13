@@ -17,7 +17,6 @@ import com.gtlinepack.common.machine.hatches.MTEHatchLinePackBus;
 
 import gregtech.api.modularui2.GTGuiTextures;
 import gregtech.api.modularui2.GTGuis;
-import gregtech.common.items.ItemIntegratedCircuit;
 import gregtech.common.modularui2.factory.SelectItemGuiBuilder;
 
 /**
@@ -32,7 +31,6 @@ import gregtech.common.modularui2.factory.SelectItemGuiBuilder;
  */
 public class CircuitSelectorWidget extends PhantomItemSlot {
 
-    private static final int MAX = ItemIntegratedCircuit.MAX_CIRCUIT_NUMBER;
     private static final String PANEL_ID_PREFIX = "gtlp_circuit_sel_";
 
     private final MTEHatchLinePackBus bus;

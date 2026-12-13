@@ -140,7 +140,6 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     private static final int[] TIER_CASING_META = { 0, 1, 0 };
     private static final String[] TIER_CASING_NAME = { "Solid Steel Machine Casing",
         "Clean Stainless Steel Machine Casing", "Robust Tungstensteel Machine Casing" };
-    private static final String[] TIER_VOLTAGE_NAME = { "LV", "HV", "IV" };
 
     @SuppressWarnings("unchecked")
     private static final IStructureDefinition<MTELinePackUnit>[] DEFS = new IStructureDefinition[] { makeDefinition(0),
@@ -1431,18 +1430,6 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         mod.blockReason = reason;
     }
 
-    private String missingOutputDest(gregtech.api.util.GTRecipe r) {
-        boolean itemOut = false;
-        if (r.mOutputs != null) for (ItemStack o : r.mOutputs) if (o != null) itemOut = true;
-        boolean fluidOut = false;
-        if (r.mFluidOutputs != null) {
-            for (FluidStack o : r.mFluidOutputs) if (o != null && o.amount > 0) fluidOut = true;
-        }
-        if (itemOut && mOutputBusses.isEmpty()) return "缺输出: 无物品输出总线";
-        if (fluidOut && mOutputHatches.isEmpty()) return "缺输出: 无流体输出仓";
-        return null;
-    }
-
     private long countAvailableItem(ItemStack per) {
         long t = 0;
         for (ItemStack slot : getStoredInputs()) {
@@ -1622,6 +1609,20 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             if (!s.netFluids.isEmpty() && mOutputHatches.isEmpty()) {
                 s.mod.state = LineModule.State.NO_OUTPUT;
                 s.mod.blockReason = "缺输出: 无流体输出仓";
+                return false;
+            }
+        }
+        // 执行前整体再模拟一次：规划与实际扣料之间若被别的机器抢走材料，宁可整批不启动，
+        // 也不能"扣不到照跑"导致凭空多出产物
+        for (BatchSlot s : plan) {
+            for (ItemStack it : s.realItems) {
+                if (consumeInputItem(it, true)) continue;
+                markBatchStarved(s.mod, "缺料（整批需全部齐备）");
+                return false;
+            }
+            for (FluidStack f : s.realFluids) {
+                if (consumeInputFluid(f, true)) continue;
+                markBatchStarved(s.mod, "缺流体（整批需全部齐备）");
                 return false;
             }
         }

@@ -51,15 +51,16 @@ The controller then schedules the rows as a dependency chain: **materials alloca
 ### 特性
 - **AE2 编码样板作为配方来源**——解码样板并精确匹配机器配方池中的 GTRecipe（按原配方数量，不支持翻倍样板）。
 - **三档模块仓**：T1=8 行 / T2=16 行 / T3=32 行；**三档主机**：T1=LV / T2=HV / T3=IV，外壳各自对应，向下兼容模块仓。
-- **每模块电压档与自定义并行**（多方块主机才能设置）：基于 GT5U `OverclockCalculator`——单方块按原版逻辑超频，多方块按主机完美超频 + 并行；电路/不消耗输入由模块本地配置优先、mod 自动兜底。
-- **防跳电**：主机统计全部模块仓的最大/当前电流，超限模块拒绝启动（显示"过载"）。
-- **运行期维护检查**：会产生随机故障，需维护仓+工具维修。
+- **整线批次调度**：空闲时一次算完整条链（含链式合成），上游产物在同批内直接供下游、不落地不重复扣；**全部输入齐备才整批启动**，同批同时跑，**批次时长取最长配方**；短配方本批只跑一次、跑完空等，缺料则整批不动。计划/启动/运行/原子性四段语义见文档。
+- **每模块电压档与自定义并行**（多方块主机才能设置）：电压上限 = 最高能源仓档位 **+1（只升一次）**；单方块与多方块统一**无损（完美）超频**（时长 ÷4、EUt ×4）；并行上限 1024，按钮 Click ±1 / Shift ±10 / Ctrl ±100；电路/不消耗输入由模块本地配置优先、mod 自动兜底。
+- **防跳电**：整批总耗电必须一次满足，超限整批显示"过载"拒启；运行中掉电整批"缺电"暂停。
+- **维护仓**：为成型刚需；运行期不做随机磨损、不会因维护老化停机。
 - **仓室全支持**：能源仓（含稀有）、输入/输出总线、流体输入/输出仓、可编程双输入仓、ME 输出仓/总线。
 - **丰富诊断**：模块槽悬停 tooltip 与 `/gtlinepack dump` 显示每模块状态、缺料明细、电路/辅助槽来源、耗电与过载原因。
 
 ### 使用
 1. 组装机合成主机（注意配方使用电路 #23 防串）。
-2. 手持主机可预览结构：5×5×5 中空，主机在正面正中；至少 1 能源仓、1 维护仓、1 模块仓、1 对应档位外壳，其余任意面均可放置总线/仓室。
+2. 手持主机可预览结构：**竖直塔式** 3×3 底面（控制器在正面）+ 若干中空层 + 实心顶，高度 3–12（越高可放仓室越多）；至少 1 能源仓、1 维护仓、1 模块仓、1 对应档位外壳，其余外壳位置均可放置总线/仓室。
 3. 打开模块仓：每行放机器 + 编码样板；左键电压 ◀▶ / 并行 ◀▶ 调整档位与并行（Shift ±10，Ctrl ±100）；启停按钮可按行停用防止前线配方抢料。
 4. 原料经输入总线/输入仓供应，中间产物自动回流。
 
@@ -97,7 +98,7 @@ This is a **GregTech addon** intended for GTNH 2.9.1+; it does not bundle GT5U o
 ## Usage
 
 1. Craft a **Line Packager Controller** (assembler).
-2. Build the **5×5×5 hollow shell** around it (see the in-game `@`/structure tooltip). At least one energy hatch, one maintenance hatch, one module bus, and one matching casing are required; other hatches are optional.
+2. Build the **vertical tower**: a 3×3 base (controller on the front) + hollow layers + solid top, height 3–12 (taller = more hatch positions). At least one energy hatch, one maintenance hatch, one module bus, and one matching casing are required; other hatches are optional.
 3. Open a **Module Bus**, and for each row place a machine + an AE2 encoded pattern.
 4. Set each row's voltage tier / parallel (multiblock machines) and enable toggle.
 5. Supply raw materials via input buses / hatches. The line runs automatically.

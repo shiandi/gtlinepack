@@ -45,7 +45,7 @@ public final class LineModule {
         NO_POWER,
         /** 过载：启动会超过主机最大输入电流（防跳电）。 */
         OVERLOAD,
-        /** 产物没有去处（无输出总线/仓且无缓存仓）。 */
+        /** 产物没有去处（无输出总线/输出仓）。 */
         NO_OUTPUT,
         /** 自动模式多池命中，需手动选池。 */
         POOL_CONFLICT
@@ -81,7 +81,7 @@ public final class LineModule {
     /** 无法启动的具体原因（如"缺输出: 无物品输出总线"）。 */
     public String blockReason;
 
-    /** 本轮实际并行（tryStart 按库存降档；≤ 设定 parallel）。 */
+    /** 本轮实际并行（批计划按库存降档；≤ 设定 parallel）。 */
     public int activeParallel = 1;
     /** 单份耗电（computePower 按并行=1 计算）。 */
     public long euPerTickBase;

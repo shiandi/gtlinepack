@@ -996,25 +996,6 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
                     .textAlign(Alignment.Center));
     }
 
-    private String tierText(int index) {
-        ItemStack stack = viewMachine(index);
-        if (stack == null) return "§f-";
-        if (cachedMachineStack[index] == stack) return cachedTierText[index];
-        MachineRecognition.Result result = MachineRecognition.validate(stack);
-        String text;
-        if (!result.ok()) {
-            text = "§c!";
-        } else if (result.tier < 0) {
-            text = "";
-        } else {
-            text = "§e" + result.tierName();
-        }
-        cachedMachineStack[index] = stack;
-        cachedTierText[index] = text;
-        return text;
-    }
-
-    @Override
     protected boolean supportsBottomLeftCornerFlow() {
         return false;
     }
