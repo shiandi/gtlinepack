@@ -550,8 +550,27 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         maxEU = getMaxInputEu() + exoticEU;
         // 兜底：未通电瞬间 getTotalEuMulti 可能为0，用 电压×安培 估算上限，保证防跳电门槛不跳过
         if (maxEU <= 0 && maxVoltage > 0) maxEU = maxVoltage * Math.max(1, maxAmps);
-        int energyTier = GTUtility.getTier(maxVoltage);
-        voltageCapTier = Math.min(energyTier + 1, GTValues.VN.length - 1);
+        // 电压档上限对齐原版：「只能升压一次」= 最高能源仓自身档位 + 1。
+        // 不能用多仓电压求和（getMaxInputVoltage / getMaxInputVoltageMulti 都是求和），
+        // 否则 4 个 EV 仓会被抬到 IV/LuV，违背原版一次规则；64A EV 仓仍只到 IV。
+        int hatchTier = -1;
+        for (MTEHatchEnergy h : mEnergyHatches) {
+            if (h == null || h.getBaseMetaTileEntity() == null) continue;
+            hatchTier = Math.max(
+                hatchTier,
+                GTUtility.getTier(
+                    h.getBaseMetaTileEntity()
+                        .getInputVoltage()));
+        }
+        for (gregtech.api.metatileentity.implementations.MTEHatch h : mExoticEnergyHatches) {
+            if (h == null || h.getBaseMetaTileEntity() == null) continue;
+            hatchTier = Math.max(
+                hatchTier,
+                GTUtility.getTier(
+                    h.getBaseMetaTileEntity()
+                        .getInputVoltage()));
+        }
+        voltageCapTier = hatchTier < 0 ? 0 : Math.min(hatchTier + 1, GTValues.VN.length - 1);
         int parCap = 1024;
         for (MTEHatchLinePackBus bus : mModuleBuses) {
             bus.busPowerMax = 0;

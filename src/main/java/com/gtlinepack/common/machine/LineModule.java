@@ -189,6 +189,8 @@ public final class LineModule {
             int set = bus.moduleVoltage[row];
             if (set > capTier) set = capTier; // 上限 = 能源仓等级 + 1
             tier = set > 0 ? set : GTUtility.getTier(controllerVoltage);
+            // 自动档同样只能升一次：多仓电压求和会把档位抬过头，这里统一钳到上限
+            if (tier > capTier) tier = capTier;
         } else {
             tier = machineTier >= 0 ? machineTier : GTUtility.getTier(controllerVoltage);
         }
