@@ -448,22 +448,31 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         return true;
     }
 
-    /** 读外部加速器倍率（NH时间瓶/Tenkei无用之杖），无接口时回退 mProgresstime。 */
-    private int readAccelRate(IGregTechTileEntity te) {
-        int p = Math.max(1, mProgresstime);
-        mProgresstime = 0;
-        return p;
-    }
-
     @Override
     public void onPostTick(IGregTechTileEntity aBaseMetaTileEntity, long aTick) {
-        // NH/Tenkei 只加速 mMaxProgresstime>0 的机器；置一个极大上限让其愿意写入倍率，
-        // 但屏蔽 GT 自身加工（onRunningTick/doRandomMaintenanceDamage 覆写），进度由我们调度器消费
-        if (mMaxProgresstime <= 0) mMaxProgresstime = Integer.MAX_VALUE;
-        int accelRate = readAccelRate(aBaseMetaTileEntity);
+        // ── 原版语义的进度映射（不再用 Integer.MAX_VALUE 占位）──
+        // 原版：只在真正加工时 mMaxProgresstime>0，空闲时归 0；加速器（NH 时间瓶 / Tenkei 无用之杖）
+        // 只在 mMaxProgresstime>0 时往 mProgresstime 写倍率。
+        // 本机自跑批次调度，因此把「当前批次」映射成一条原版配方：
+        // mMaxProgresstime = 批次总时长(取最长配方)，mProgresstime = 批次已推进的进度。
+        // GT 自身的 +1 已被 onRunningTick=false 屏蔽，所以 mProgresstime 上多出来的差值
+        // 就是加速器本 tick 写入的倍率；空闲时两者都归 0，加速器不会空转消耗道具。
+        int accelRate;
+        if (batchActive) {
+            accelRate = Math.max(1, mProgresstime - batchProgress);
+            mProgresstime = batchProgress;
+            // 若 GT 上一 tick 曾把字段清零（stopMachine 等），这里补回，保证加速器写倍率的前提成立
+            mMaxProgresstime = Math.max(1, batchDuration);
+        } else {
+            accelRate = 1;
+            mProgresstime = 0;
+            mMaxProgresstime = 0;
+        }
         super.onPostTick(aBaseMetaTileEntity, aTick);
         if (aBaseMetaTileEntity.isClientSide()) return;
         if (!mMachine || !isAllowedToWork()) {
+            mProgresstime = 0;
+            mMaxProgresstime = 0;
             for (MTEHatchLinePackBus bus : mModuleBuses) bus.clientHosted = 0;
             return;
         }
@@ -483,6 +492,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         boolean anyRunning = false;
         if (batchActive) {
             anyRunning = tickBatch(rate);
+            // 进度回写：mProgresstime 跟随批次进度，mMaxProgresstime 跟随批次时长（运行时才 >0）
+            mProgresstime = batchProgress;
+            mMaxProgresstime = batchActive ? Math.max(1, batchDuration) : 0;
         } else {
             // 空闲时才规划下一批：先刷新 ME extracted，再一次性算整条链
             boolean anyStartable = false;
@@ -1287,6 +1299,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         batchActive = false;
         batchProgress = 0;
         batchDuration = 0;
+        // 原版语义：空闲即归零，加速器不再为空转的机器计费
+        mProgresstime = 0;
+        mMaxProgresstime = 0;
         batchSlots.clear();
         planRealItems.clear();
         planRealFluids.clear();
@@ -1646,6 +1661,9 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         batchActive = true;
         batchProgress = 0;
         batchDuration = Math.max(1, maxDur);
+        // 原版字段同步：运行中 mMaxProgresstime = 批次时长，加速器此时才会写倍率
+        mProgresstime = 0;
+        mMaxProgresstime = batchDuration;
         return consumed;
     }
 
