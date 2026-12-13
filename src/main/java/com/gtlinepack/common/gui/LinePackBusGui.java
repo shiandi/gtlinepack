@@ -61,8 +61,6 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
     /** 样板解码缓存：样板槽物品变化时才重新解码（避免每帧 × 150 次解码卡死）。 */
     private final ItemStack[] cachedPatternStack = new ItemStack[MTEHatchLinePackBus.MAX_MODULES];
     private final PatternInfo[] cachedPatternInfo = new PatternInfo[MTEHatchLinePackBus.MAX_MODULES];
-    private final ItemStack[] cachedMachineStack = new ItemStack[MTEHatchLinePackBus.MAX_MODULES];
-    private final String[] cachedTierText = new String[MTEHatchLinePackBus.MAX_MODULES];
     private final PatternInfo[] cachedMatchBase = new PatternInfo[MTEHatchLinePackBus.MAX_MODULES];
     private final RecipeMatch[] cachedMatch = new RecipeMatch[MTEHatchLinePackBus.MAX_MODULES];
     private final int[] cachedCircuitForMatch = new int[MTEHatchLinePackBus.MAX_MODULES];
