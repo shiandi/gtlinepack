@@ -125,7 +125,6 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     /** 模块可设电压档上限 = 能源仓（含稀有）最高档 + 1。 */
     public int voltageCapTier = 14;
 
-    private static final String STRUCTURE_PIECE_MAIN = "main";
     private static final int HINT_CASING = 1;
 
     /** 竖直塔式（参考蒸馏塔）：3×3 底(控制器~)+中空层+实心顶，高度3–12=容量。 */
@@ -147,7 +146,13 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     private static final IStructureDefinition<MTELinePackUnit>[] DEFS = new IStructureDefinition[] { makeDefinition(0),
         makeDefinition(1), makeDefinition(2) };
 
-    /** NEI 结构预览只显示 T1 代表仓室（参考工业高炉），运行时 check 仍接受全部。 */
+    /**
+     * NEI 结构预览只显示 T1 代表仓室（参考工业高炉），运行时 check 仍接受全部。
+     * <p>
+     * 必须**全量委托**：StructureLib 的自动搭建（投影仪/建造）走的是
+     * {@code getBlocksToPlace} 与 {@code survivalPlaceBlock}，只实现 check/placeBlock
+     * 会让投影仪拿不到"要放什么方块"，表现为自动搭建没反应/只摆一层。
+     */
     private static com.gtnewhorizon.structurelib.structure.IStructureElement<MTELinePackUnit> neiFriendly(
         com.gtnewhorizon.structurelib.structure.IStructureElement<MTELinePackUnit> inner) {
         return new com.gtnewhorizon.structurelib.structure.IStructureElement<MTELinePackUnit>() {
@@ -167,6 +172,39 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             public boolean placeBlock(MTELinePackUnit t, net.minecraft.world.World w, int x, int y, int z,
                 ItemStack hint) {
                 return inner.placeBlock(t, w, x, y, z, hint);
+            }
+
+            @Override
+            public java.util.Collection<String> getChannels() {
+                return inner.getChannels();
+            }
+
+            @Override
+            public java.util.List<String> getDescription(MTELinePackUnit t) {
+                return inner.getDescription(t);
+            }
+
+            @Override
+            public com.gtnewhorizon.structurelib.structure.IStructureElement.BlocksToPlace getBlocksToPlace(
+                MTELinePackUnit t, net.minecraft.world.World w, int x, int y, int z, ItemStack trigger,
+                com.gtnewhorizon.structurelib.structure.AutoPlaceEnvironment env) {
+                return inner.getBlocksToPlace(t, w, x, y, z, trigger, env);
+            }
+
+            @Override
+            public com.gtnewhorizon.structurelib.structure.IStructureElement.PlaceResult survivalPlaceBlock(
+                MTELinePackUnit t, net.minecraft.world.World w, int x, int y, int z, ItemStack trigger,
+                com.gtnewhorizon.structurelib.structure.IItemSource source,
+                net.minecraft.entity.player.EntityPlayerMP actor,
+                java.util.function.Consumer<net.minecraft.util.IChatComponent> chat) {
+                return inner.survivalPlaceBlock(t, w, x, y, z, trigger, source, actor, chat);
+            }
+
+            @Override
+            public com.gtnewhorizon.structurelib.structure.IStructureElement.PlaceResult survivalPlaceBlock(
+                MTELinePackUnit t, net.minecraft.world.World w, int x, int y, int z, ItemStack trigger,
+                com.gtnewhorizon.structurelib.structure.AutoPlaceEnvironment env) {
+                return inner.survivalPlaceBlock(t, w, x, y, z, trigger, env);
             }
 
             @Override
@@ -301,34 +339,24 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
         buildPiece(STRUCTURE_PIECE_TOP, stackSize, hintsOnly, 1, h - 1, 0);
     }
 
+    /**
+     * 自动搭建（投影仪/建造）：按 原版蒸馏塔 的写法逐片构建。
+     * <p>
+     * 关键语义：{@code survivalBuildPiece} 返回 {@code >=0} 表示"这一片还有活要干/已放置了方块"
+     * （调用方下一 tick 继续），返回 {@code -1} 表示**这一片已经完整**、可以继续下一片。
+     * 因此必须"某片返回 >=0 就立刻返回"，且**不能**把返回值从预算里扣掉。
+     */
     @Override
     public int survivalConstruct(ItemStack stackSize, int elementBudget, ISurvivalBuildEnvironment env) {
         if (mMachine) return -1;
         int h = gregtech.common.misc.GTStructureChannels.STRUCTURE_HEIGHT.getValueLimited(stackSize, 3, 12);
-        int used = survivalBuildPiece(STRUCTURE_PIECE_BASE, stackSize, 1, 0, 0, elementBudget, env, false, true);
-        for (int y = 1; y < h - 1 && used >= 0; y++) used = survivalBuildPiece(
-            STRUCTURE_PIECE_LAYER,
-            stackSize,
-            1,
-            y,
-            0,
-            elementBudget - used,
-            env,
-            false,
-            true);
-        if (
-            used >= 0
-        ) used = survivalBuildPiece(
-            STRUCTURE_PIECE_TOP,
-            stackSize,
-            1,
-            h - 1,
-            0,
-            elementBudget - used,
-            env,
-            false,
-            true);
-        return used;
+        int built = survivalBuildPiece(STRUCTURE_PIECE_BASE, stackSize, 1, 0, 0, elementBudget, env, false, true);
+        if (built >= 0) return built;
+        for (int y = 1; y < h - 1; y++) {
+            built = survivalBuildPiece(STRUCTURE_PIECE_LAYER, stackSize, 1, y, 0, elementBudget, env, false, true);
+            if (built >= 0) return built;
+        }
+        return survivalBuildPiece(STRUCTURE_PIECE_TOP, stackSize, 1, h - 1, 0, elementBudget, env, false, true);
     }
 
     @Override
