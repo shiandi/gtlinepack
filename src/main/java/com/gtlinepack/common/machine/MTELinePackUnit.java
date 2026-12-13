@@ -126,7 +126,6 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
     public int voltageCapTier = 14;
 
     private static final String STRUCTURE_PIECE_MAIN = "main";
-    private static final int CASING_META = 0;
     private static final int HINT_CASING = 1;
 
     /** 竖直塔式（参考蒸馏塔）：3×3 底(控制器~)+中空层+实心顶，高度3–12=容量。 */
@@ -1860,7 +1859,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
             .addInfo("把整条产线打包进一个多方块结构。")
             .addInfo("§b竖直塔式：3×3 底+中空层+实心顶，高度3–12（越高可放仓室越多）。")
             .addInfo("§b支持时间瓶/无用之杖加速（只加速进度，不增加耗电）。")
-            .beginStructureBlock(5, 5, 5, false)
+            .beginStructureBlock(3, 12, 3, false)
             .addController("Front center")
             .addCasingInfoMin(TIER_CASING_NAME[idx], 1, false)
             .addEnergyHatch("Any casing", 1)
@@ -1900,8 +1899,11 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
 
     @Override
     public ITexture getCasingTexture() {
+        // 主机本体材质跟随档位外壳（T1 钢 / T2 不锈钢 / T3 钨钢），与结构要求的外壳一致；
+        // 正面仍叠加装配线面板 overlay（激活发光由 getTexture 处理）
+        int idx = Math.max(0, Math.min(TIER_CASING_BLOCK.length - 1, hostTier - 1));
         return Textures.BlockIcons
-            .getCasingTextureForId(GTUtility.getCasingTextureIndex(GregTechAPI.sBlockCasings2, CASING_META));
+            .getCasingTextureForId(GTUtility.getCasingTextureIndex(TIER_CASING_BLOCK[idx], TIER_CASING_META[idx]));
     }
 
     private enum LinePackHatchElement implements IHatchElement<MTELinePackUnit> {
