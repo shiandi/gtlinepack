@@ -147,7 +147,7 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
         if (m == null) return "§f先放机器";
         com.gtlinepack.common.machine.SpecialMachine sm = com.gtlinepack.common.machine.SpecialMachine
             .of(com.gtlinepack.common.machine.MachineRecognition.resolve(m));
-        if (sm == com.gtlinepack.common.machine.SpecialMachine.NONE) return "§f普通机器无需档位\n§7(高炉/化工厂等放线圈或管道方块)";
+        if (sm == com.gtlinepack.common.machine.SpecialMachine.NONE) return "§f普通机器无需档位\n§7(高炉/化工厂等放线圈/外壳/玻璃/场线圈方块)";
         return sm.describe(machine.getStackInSlot(machine.tierSlot(line)));
     }
 
@@ -325,7 +325,7 @@ public class LinePackAdvBusGui extends MTEHatchBaseGui<MTEHatchLinePackAdvBus> {
             new TextWidget<>(IKey.dynamic(() -> machineText(machineIdx))).left(S + 3)
                 .top(4)
                 .width(74));
-        // 档位槽（特殊多方块：线圈/管道）
+        // 档位槽（特殊多方块：结构档位方块）
         page.child(
             new ItemSlot().size(S, S)
                 .left(80)

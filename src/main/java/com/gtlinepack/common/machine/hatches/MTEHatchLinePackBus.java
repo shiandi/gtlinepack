@@ -232,7 +232,7 @@ public class MTEHatchLinePackBus extends MTEHatchInputBus {
             return aStack != null;
         }
         if (aIndex >= totalSlots) {
-            // 档位槽：只收线圈/管道/聚变线圈等档位方块
+            // 档位槽：只收结构档位方块（线圈/金属外壳/玻璃/场线圈/量子操纵器等）
             return com.gtlinepack.common.machine.SpecialMachine.isTierItem(aStack);
         }
         return false;

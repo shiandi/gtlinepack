@@ -34,7 +34,7 @@ public final class RecipeMatch {
         CIRCUIT_MISMATCH,
         /** 自动模式多个池命中，需手动选池。 */
         POOL_CONFLICT,
-        /** 特殊机器需要在档位槽放入线圈/管道方块。 */
+        /** 特殊机器需要在档位槽放入结构档位方块（线圈/外壳/玻璃/场线圈等）。 */
         NO_TIER,
         OK
     }
@@ -117,7 +117,7 @@ public final class RecipeMatch {
         List<ItemStack> providedNonConsumed, SpecialMachine special, int tierValue, String poolOverride) {
         if (info == null) return new RecipeMatch(Status.NO_PATTERN, null, null);
         final SpecialMachine spec = special == null ? SpecialMachine.NONE : special;
-        if (spec.mode != SpecialMachine.Mode.NONE && tierValue < 0) return new RecipeMatch(Status.NO_TIER, null, null);
+        if (spec.requiresTierItem() && tierValue < 0) return new RecipeMatch(Status.NO_TIER, null, null);
         // ① 手动选池：只在该池匹配
         if (poolOverride != null && !poolOverride.isEmpty()) {
             RecipeMap<?> om = RecipeMap.ALL_RECIPE_MAPS.get(poolOverride);
@@ -215,7 +215,7 @@ public final class RecipeMatch {
             for (GTRecipe recipe : m.getAllRecipes()) {
                 if (recipe == null || recipe.mHidden) continue;
                 if (!voltageOk(mte, recipe)) continue;
-                if (spec.mode != SpecialMachine.Mode.NONE && !spec.recipeAllowed(recipe, tierValue)) continue;
+                if (!spec.recipeAllowed(recipe, tierValue)) continue;
                 if (inputsMatch(recipe, info, true, provided) && outputsMatch(recipe, info)) {
                     hits.add(m);
                     break;

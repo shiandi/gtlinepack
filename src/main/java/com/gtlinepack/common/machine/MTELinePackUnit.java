@@ -1508,7 +1508,7 @@ public class MTELinePackUnit extends MTEEnhancedMultiBlockBase<MTELinePackUnit>
                     }
                 }
             }
-            int capN = Math.min(Math.max(1, mod.parallel), mod.special.parallelCap(mod.tierValue));
+            int capN = Math.max(1, mod.parallel);
             int n = capN;
             if (r.mInputs != null) {
                 for (ItemStack in : r.mInputs) {

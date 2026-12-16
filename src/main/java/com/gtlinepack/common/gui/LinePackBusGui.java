@@ -858,7 +858,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
             .tooltipDynamic(tt -> poolTooltip(tt, index));
         poolButtons[index] = poolBtn;
         block.child(poolBtn);
-        // 第 3 行最右：档位槽（线圈/管道方块，特殊多方块用；普通机器可空）
+        // 第 3 行最右：档位槽（结构档位方块，特殊多方块用；普通机器可空）
         block.child(
             new ItemSlot().size(SLOT_SIZE, SLOT_SIZE)
                 .left(BOARD_WIDTH - SLOT_SIZE)
@@ -965,7 +965,7 @@ public class LinePackBusGui extends MTEHatchBaseGui<MTEHatchLinePackBus> {
         if (m == null) return "§f先放机器";
         com.gtlinepack.common.machine.SpecialMachine sm = com.gtlinepack.common.machine.SpecialMachine
             .of(MachineRecognition.resolve(m));
-        if (sm == com.gtlinepack.common.machine.SpecialMachine.NONE) return "§f普通机器无需档位\n§7(高炉/化工厂等放线圈或管道方块)";
+        if (sm == com.gtlinepack.common.machine.SpecialMachine.NONE) return "§f普通机器无需档位\n§7(高炉/化工厂等放线圈/外壳/玻璃/场线圈方块)";
         return sm.describe(machine.getStackInSlot(machine.tierSlot(index)));
     }
 
